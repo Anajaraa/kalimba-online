@@ -50,7 +50,7 @@ export async function POST(req: Request) {
 
   try {
     const { output: object } = await generateText({
-      model: "anthropic/claude-sonnet-5.5",
+      model: "openai/gpt-5-mini",
       output: Output.object({ schema }),
       system: `Você transcreve melodias conhecidas para uma kalimba virtual de ${tineCount} palhetas afinada em Dó maior.
 Cada palheta tem uma posição fixa de 1 a ${tineCount} (esquerda para a direita) com esta afinação: ${describeTuningForPrompt(
