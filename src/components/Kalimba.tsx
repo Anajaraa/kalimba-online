@@ -56,33 +56,13 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
   const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
 
   return (
-    <div className="relative mx-auto flex aspect-square w-full max-w-xl items-center justify-center select-none">
-      <svg
-        viewBox="0 0 100 100"
-        className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-md"
-        aria-hidden
-      >
-        <defs>
-          <linearGradient id="starBody" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#fffaf6" />
-            <stop offset="100%" stopColor="#fbe9e4" />
-          </linearGradient>
-        </defs>
-        <path
-          d={roundedStarPath(50, 50, 46, 24, 5, -90, 0.35)}
-          fill="url(#starBody)"
-          stroke="#e3b7ab"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-        />
-      </svg>
-
+    <div className="mx-auto w-full max-w-2xl select-none px-4 pb-6">
       {/* barra de fixação das palhetas */}
-      <div className="absolute left-[10%] right-[10%] top-[26%] z-10 h-[3%] rounded-full bg-[#b89a8a] shadow" />
+      <div className="mx-auto h-3 w-[96%] rounded-full bg-gradient-to-b from-[#c7a894] to-[#a9876f] shadow-md" />
 
-      <div className="absolute left-[11%] right-[11%] top-[27%] bottom-[6%] z-10 flex items-start justify-center gap-[2px]">
+      <div className="flex items-start justify-center gap-[3px]">
         {tines.map((tine) => {
-          const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 50;
+          const heightPx = 150 - (tine.distanceFromCenter / maxDistance) * 90;
           const color = TINE_COLORS[(tine.position - 1) % TINE_COLORS.length];
           const isActive = activePosition === tine.position;
           return (
@@ -94,17 +74,21 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
                 e.preventDefault();
                 triggerPosition(tine.position);
               }}
-              className={`group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-b-full border border-black/10 shadow-sm transition-transform duration-75 active:translate-y-1 ${
+              className={`group relative flex min-w-0 flex-1 justify-center rounded-full border border-black/10 shadow transition-transform duration-75 active:translate-y-1 ${
                 isActive ? "-translate-y-2 ring-2 ring-rose-400" : ""
               }`}
               style={{
-                height: `${heightPct}%`,
-                background: `linear-gradient(to bottom, #efece8 0%, ${color} 90%)`,
+                height: `${heightPx}px`,
+                background:
+                  "linear-gradient(to right, #cfc9c0 0%, #f7f4ef 30%, #ffffff 50%, #f7f4ef 70%, #cfc9c0 100%)",
               }}
             >
-              <span className="mb-2 flex flex-col items-center gap-0.5 text-[9px] font-medium whitespace-nowrap text-neutral-700">
-                <span className="rounded bg-white/80 px-1">{tine.noteName}</span>
-                <span className="text-neutral-500">{keyForPosition(tineCount, tine.position)}</span>
+              <span
+                className="absolute bottom-[18%] flex flex-col items-center gap-0.5 rounded-full px-1.5 py-1 text-[9px] leading-none font-semibold whitespace-nowrap text-neutral-700 shadow-sm"
+                style={{ background: color }}
+              >
+                <span>{tine.noteName}</span>
+                <span className="text-neutral-600">{keyForPosition(tineCount, tine.position)}</span>
               </span>
             </button>
           );
@@ -112,67 +96,4 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
       </div>
     </div>
   );
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-function starVertices(
-  cx: number,
-  cy: number,
-  outerR: number,
-  innerR: number,
-  spikes: number,
-  rotateDeg: number,
-): Point[] {
-  const points: Point[] = [];
-  const step = Math.PI / spikes;
-  const rotation = (rotateDeg * Math.PI) / 180;
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const angle = i * step + rotation;
-    points.push({ x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r });
-  }
-  return points;
-}
-
-/**
- * Monta um "d" de SVG para uma estrela com pontas arredondadas e macias,
- * cortando cada vértice e conectando com uma curva quadrática — dá o
- * visual de corpo de instrumento, não de polígono pontudo.
- */
-function roundedStarPath(
-  cx: number,
-  cy: number,
-  outerR: number,
-  innerR: number,
-  spikes: number,
-  rotateDeg: number,
-  cornerFraction: number,
-): string {
-  const vertices = starVertices(cx, cy, outerR, innerR, spikes, rotateDeg);
-  const n = vertices.length;
-  const cut = (from: Point, to: Point) => ({
-    x: from.x + (to.x - from.x) * cornerFraction,
-    y: from.y + (to.y - from.y) * cornerFraction,
-  });
-
-  const segments: string[] = [];
-  const first = cut(vertices[0], vertices[n - 1]);
-  segments.push(`M ${first.x.toFixed(2)} ${first.y.toFixed(2)}`);
-
-  for (let i = 0; i < n; i++) {
-    const current = vertices[i];
-    const next = vertices[(i + 1) % n];
-    const before = cut(current, vertices[(i - 1 + n) % n]);
-    const after = cut(current, next);
-    segments.push(`L ${before.x.toFixed(2)} ${before.y.toFixed(2)}`);
-    segments.push(
-      `Q ${current.x.toFixed(2)} ${current.y.toFixed(2)} ${after.x.toFixed(2)} ${after.y.toFixed(2)}`,
-    );
-  }
-  segments.push("Z");
-  return segments.join(" ");
 }
