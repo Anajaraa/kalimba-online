@@ -65,7 +65,7 @@ export default function Home() {
           Pequenas notas, um carinho no dia.
         </p>
 
-        <div className="mt-8 w-full max-w-3xl">
+        <div className="mt-8 w-full max-w-xl">
           <Kalimba
             tineCount={tineCount}
             activePosition={activePosition}
