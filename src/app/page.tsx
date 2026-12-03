@@ -103,16 +103,25 @@ export default function Home() {
             value={songQuery}
             onChange={(e) => setSongQuery(e.target.value)}
             placeholder="Nome da música que quer aprender..."
-            className="min-w-0 flex-1 rounded-full border border-rose-200 bg-white/80 px-4 py-2 text-sm outline-none focus:border-rose-300"
+            disabled={loading}
+            className="min-w-0 flex-1 rounded-full border border-rose-200 bg-white/80 px-4 py-2 text-sm outline-none focus:border-rose-300 disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={loading}
-            className="rounded-full bg-rose-300 px-4 py-2 text-sm font-medium text-white shadow hover:bg-rose-400 disabled:opacity-60"
+            className="flex items-center gap-2 rounded-full bg-rose-300 px-4 py-2 text-sm font-medium text-white shadow hover:bg-rose-400 disabled:opacity-60"
           >
+            {loading && (
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            )}
             {loading ? "Gerando..." : "Gerar cifra"}
           </button>
         </form>
+        {loading && (
+          <p className="mt-2 text-center text-xs text-rose-400">
+            Compondo sua cifra nota a nota... isso pode levar até 1 minuto ♪
+          </p>
+        )}
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <p className="mt-1 max-w-md text-center text-[11px] text-neutral-400">
           A cifra é gerada por IA a partir do nome da música — é uma aproximação, não uma
