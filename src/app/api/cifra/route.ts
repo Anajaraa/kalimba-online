@@ -1,4 +1,4 @@
-import { generateObject, NoObjectGeneratedError } from "ai";
+import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { describeTuningForPrompt, type TineCount } from "@/lib/kalimba-theory";
@@ -49,9 +49,9 @@ export async function POST(req: Request) {
   });
 
   try {
-    const { object } = await generateObject({
+    const { output: object } = await generateText({
       model: "anthropic/claude-sonnet-5.5",
-      schema,
+      output: Output.object({ schema }),
       system: `Você transcreve melodias conhecidas para uma kalimba virtual de ${tineCount} palhetas afinada em Dó maior.
 Cada palheta tem uma posição fixa de 1 a ${tineCount} (esquerda para a direita) com esta afinação: ${describeTuningForPrompt(
         tineCount,
