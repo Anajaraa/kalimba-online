@@ -20,7 +20,10 @@ export async function POST(req: Request) {
 
   const schema = z.object({
     title: z.string().describe("Título da música reconhecida (ajuste a grafia se preciso)"),
-    artist: z.string().optional().describe("Artista/compositor, se conhecido"),
+    artist: z
+      .string()
+      .nullable()
+      .describe("Artista/compositor, ou null se não for conhecido"),
     bpm: z.number().min(50).max(200).describe("Andamento aproximado em batidas por minuto"),
     notes: z
       .array(
@@ -60,7 +63,11 @@ Use APENAS essas posições (1 a ${tineCount}) para representar as notas. Transc
       prompt: `Música: "${songName}". Gere a cifra para esta kalimba.`,
     });
 
-    return NextResponse.json({ ...object, tineCount });
+    return NextResponse.json({
+      ...object,
+      artist: object.artist ?? undefined,
+      tineCount,
+    });
   } catch (err) {
     if (NoObjectGeneratedError.isInstance(err)) {
       return NextResponse.json(
