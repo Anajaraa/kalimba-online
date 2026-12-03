@@ -1,0 +1,77 @@
+import { generateObject, NoObjectGeneratedError } from "ai";
+import { z } from "zod";
+import { NextResponse } from "next/server";
+import { describeTuningForPrompt, type TineCount } from "@/lib/kalimba-theory";
+
+export const maxDuration = 60;
+
+const VALID_TINE_COUNTS = [8, 17, 21] as const;
+
+export async function POST(req: Request) {
+  const body = await req.json().catch(() => null);
+  const songName = typeof body?.songName === "string" ? body.songName.trim() : "";
+  const tineCount = VALID_TINE_COUNTS.includes(body?.tineCount)
+    ? (body.tineCount as TineCount)
+    : 17;
+
+  if (!songName) {
+    return NextResponse.json({ error: "Informe o nome de uma música." }, { status: 400 });
+  }
+
+  const schema = z.object({
+    title: z.string().describe("Título da música reconhecida (ajuste a grafia se preciso)"),
+    artist: z.string().optional().describe("Artista/compositor, se conhecido"),
+    bpm: z.number().min(50).max(200).describe("Andamento aproximado em batidas por minuto"),
+    notes: z
+      .array(
+        z.object({
+          position: z
+            .number()
+            .int()
+            .min(1)
+            .max(tineCount)
+            .describe("Número da palheta a tocar, de 1 a " + tineCount),
+          beats: z
+            .number()
+            .min(0.25)
+            .max(4)
+            .describe("Duração da nota em tempos (1 = semínima, 0.5 = colcheia, 2 = mínima)"),
+        }),
+      )
+      .min(8)
+      .max(160)
+      .describe("Sequência da melodia principal, nota a nota"),
+    aviso: z
+      .string()
+      .describe(
+        "Um aviso curto e honesto em português sobre o quão aproximada é essa transcrição",
+      ),
+  });
+
+  try {
+    const { object } = await generateObject({
+      model: "anthropic/claude-sonnet-5.5",
+      schema,
+      system: `Você transcreve melodias conhecidas para uma kalimba virtual de ${tineCount} palhetas afinada em Dó maior.
+Cada palheta tem uma posição fixa de 1 a ${tineCount} (esquerda para a direita) com esta afinação: ${describeTuningForPrompt(
+        tineCount,
+      )}.
+Use APENAS essas posições (1 a ${tineCount}) para representar as notas. Transcreva de memória a melodia principal (vocal/tema) da música pedida, de forma simplificada (sem acordes, só a linha melódica), adaptando para caber na escala de Dó maior disponível (transponha mentalmente se a música original for em outro tom). Seja honesto: isso é uma aproximação de memória, não uma transcrição oficial. Sempre preencha o campo "aviso" explicando isso em 1 frase curta e simpática.`,
+      prompt: `Música: "${songName}". Gere a cifra para esta kalimba.`,
+    });
+
+    return NextResponse.json({ ...object, tineCount });
+  } catch (err) {
+    if (NoObjectGeneratedError.isInstance(err)) {
+      return NextResponse.json(
+        { error: "Não consegui gerar uma cifra para essa música. Tente outro nome." },
+        { status: 422 },
+      );
+    }
+    console.error(err);
+    return NextResponse.json(
+      { error: "Erro ao gerar a cifra. Tente novamente em instantes." },
+      { status: 500 },
+    );
+  }
+}
