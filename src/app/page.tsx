@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Kalimba } from "@/components/Kalimba";
 import { TeachPanel, type TeachPanelHandle } from "@/components/TeachPanel";
 import { BUILTIN_SONGS } from "@/lib/songs";
+import { parseMidiToSong } from "@/lib/midi-import";
 import type { TineCount } from "@/lib/kalimba-theory";
 import type { Song } from "@/lib/types";
 
@@ -18,6 +19,8 @@ export default function Home() {
   const [songQuery, setSongQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [importingMidi, setImportingMidi] = useState(false);
+  const midiInputRef = useRef<HTMLInputElement>(null);
 
   function pickBuiltin(s: Song) {
     setError(null);
@@ -53,6 +56,21 @@ export default function Home() {
       setError("Erro de conexão. Tente novamente.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleMidiFile(file: File) {
+    setImportingMidi(true);
+    setError(null);
+    try {
+      const buffer = await file.arrayBuffer();
+      const parsed = parseMidiToSong(buffer, tineCount, file.name);
+      setSong(parsed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não consegui importar esse arquivo MIDI.");
+    } finally {
+      setImportingMidi(false);
+      if (midiInputRef.current) midiInputRef.current.value = "";
     }
   }
 
@@ -127,6 +145,34 @@ export default function Home() {
           A cifra é gerada por IA a partir do nome da música — é uma aproximação, não uma
           transcrição oficial.
         </p>
+
+        <div className="mt-4 flex flex-col items-center gap-1">
+          <input
+            ref={midiInputRef}
+            type="file"
+            accept=".mid,.midi"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleMidiFile(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={importingMidi}
+            onClick={() => midiInputRef.current?.click()}
+            className="flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-1.5 text-sm text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-60"
+          >
+            {importingMidi && (
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+            )}
+            {importingMidi ? "Importando..." : "Importar arquivo MIDI (.mid)"}
+          </button>
+          <p className="max-w-md text-center text-[11px] text-neutral-400">
+            Tem o MIDI da música? Importe direto — fica 100% fiel à melodia original, só encaixada
+            nas notas da kalimba.
+          </p>
+        </div>
 
         {song && (
           <div className="mt-8 w-full max-w-xl">

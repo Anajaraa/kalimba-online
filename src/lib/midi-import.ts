@@ -1,0 +1,130 @@
+import { Midi } from "@tonejs/midi";
+import {
+  degreesToPositions,
+  nearestDegreeForSemitone,
+  type TineCount,
+} from "./kalimba-theory";
+import type { Song } from "./types";
+
+const MAX_NOTES = 260;
+
+// Perfil de Krumhansl-Schmuckler pra tom maior, usado só pra achar a
+// transposição que melhor encaixa a melodia nas 7 notas brancas da kalimba
+// (o modo — maior ou relativo menor — não importa pra esse encaixe).
+const MAJOR_KEY_PROFILE = [
+  6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
+];
+
+function detectTransposeToC(pitchClassCounts: number[]): number {
+  let bestScore = -Infinity;
+  let bestRoot = 0;
+  for (let root = 0; root < 12; root++) {
+    let score = 0;
+    for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
+      const degreeFromRoot = (pitchClass - root + 12) % 12;
+      score += MAJOR_KEY_PROFILE[degreeFromRoot] * pitchClassCounts[pitchClass];
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestRoot = root;
+    }
+  }
+  // normaliza pro menor deslocamento absoluto (ex: -3 em vez de +9)
+  return ((-bestRoot + 6 + 12) % 12) - 6;
+}
+
+interface FlatNote {
+  time: number;
+  duration: number;
+  midi: number;
+}
+
+function pickMelodyTrack(midi: Midi): FlatNote[] {
+  const candidates = midi.tracks
+    .filter((track) => !track.channel || track.channel !== 9)
+    .map((track) => ({ track, notes: track.notes }))
+    .filter((t) => t.notes.length > 0);
+
+  if (candidates.length === 0) {
+    throw new Error(
+      "Não encontrei uma melodia tocável nesse arquivo (só tem percussão ou está vazio).",
+    );
+  }
+
+  const named = candidates.find((c) => /melod|vocal|lead|voz|voice|tema/i.test(c.track.name));
+  const chosen =
+    named ??
+    candidates.reduce((best, cur) => {
+      if (cur.notes.length > best.notes.length * 1.2) return cur;
+      if (best.notes.length > cur.notes.length * 1.2) return best;
+      const avg = (notes: typeof cur.notes) =>
+        notes.reduce((s, n) => s + n.midi, 0) / notes.length;
+      return avg(cur.notes) > avg(best.notes) ? cur : best;
+    });
+
+  return chosen.notes.map((n) => ({ time: n.time, duration: n.duration, midi: n.midi }));
+}
+
+/** Entre notas que começam quase juntas (acorde), fica só a mais aguda — a "voz" da melodia. */
+function collapseChordsToTopVoice(notes: FlatNote[]): FlatNote[] {
+  const sorted = [...notes].sort((a, b) => a.time - b.time);
+  const result: FlatNote[] = [];
+  for (const note of sorted) {
+    const last = result[result.length - 1];
+    if (last && Math.abs(note.time - last.time) < 0.05) {
+      if (note.midi > last.midi) result[result.length - 1] = note;
+      continue;
+    }
+    result.push(note);
+  }
+  return result;
+}
+
+export function parseMidiToSong(
+  buffer: ArrayBuffer,
+  tineCount: TineCount,
+  fallbackTitle: string,
+): Song {
+  let midi: Midi;
+  try {
+    midi = new Midi(buffer);
+  } catch {
+    throw new Error("Não consegui ler esse arquivo como MIDI. Verifique se é um .mid válido.");
+  }
+
+  const rawNotes = collapseChordsToTopVoice(pickMelodyTrack(midi));
+  if (rawNotes.length === 0) {
+    throw new Error("Não encontrei notas suficientes nesse arquivo pra montar uma cifra.");
+  }
+
+  const pitchClassCounts = new Array(12).fill(0);
+  for (const n of rawNotes) pitchClassCounts[((n.midi % 12) + 12) % 12] += 1;
+  const transpose = detectTransposeToC(pitchClassCounts);
+
+  const bpmRaw = midi.header.tempos[0]?.bpm ?? 120;
+  const bpm = Math.max(50, Math.min(200, Math.round(bpmRaw)));
+  const secondsPerBeat = 60 / bpm;
+
+  const truncated = rawNotes.length > MAX_NOTES;
+  const notesToUse = rawNotes.slice(0, MAX_NOTES);
+
+  const degrees = notesToUse.map((n) => nearestDegreeForSemitone(n.midi + transpose - 60));
+  const positions = degreesToPositions(tineCount, degrees);
+  const notes = notesToUse.map((n, i) => {
+    const beatsRaw = n.duration / secondsPerBeat;
+    const beats = Math.max(0.25, Math.min(4, Math.round(beatsRaw * 4) / 4));
+    return { position: positions[i], beats };
+  });
+
+  const title = midi.header.name?.trim() || fallbackTitle.replace(/\.[^/.]+$/, "");
+
+  return {
+    title,
+    bpm,
+    tineCount,
+    notes,
+    aviso: truncated
+      ? "Importado de um arquivo MIDI — a melodia foi encaixada nas notas da kalimba em Dó maior e cortada nas primeiras notas pra caber na cifra."
+      : "Importado de um arquivo MIDI — a melodia foi encaixada nas notas disponíveis da kalimba em Dó maior.",
+  };
+}

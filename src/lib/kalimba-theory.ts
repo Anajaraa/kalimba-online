@@ -14,7 +14,7 @@ export interface Tine {
   distanceFromCenter: number; // usado para altura visual e cor
 }
 
-const MAJOR_SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11];
+export const MAJOR_SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const NOTE_NAMES_PT = ["DÓ", "RÉ", "MI", "FÁ", "SOL", "LÁ", "SI"];
 
 function midiToFreq(midi: number): number {
@@ -127,6 +127,27 @@ export function degreesToPositions(
     const clamped = Math.max(0, Math.min(sortedByPitch.length - 1, d));
     return sortedByPitch[clamped].position;
   });
+}
+
+/**
+ * Encontra o grau de escala (mesma convenção de degreesToPositions: 0=dó,
+ * soma 7 por oitava) mais próximo de uma distância cromática qualquer a
+ * partir do dó central — usado pra encaixar melodias importadas de MIDI
+ * (cromáticas) na escala diatônica fixa da kalimba.
+ */
+export function nearestDegreeForSemitone(semitoneFromRoot: number): number {
+  const octave = Math.floor(semitoneFromRoot / 12);
+  const remainder = ((semitoneFromRoot % 12) + 12) % 12;
+  let bestStep = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < MAJOR_SCALE_STEPS.length; i++) {
+    const diff = Math.abs(MAJOR_SCALE_STEPS[i] - remainder);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestStep = i;
+    }
+  }
+  return octave * 7 + bestStep;
 }
 
 export function describeTuningForPrompt(tineCount: TineCount, rootMidi = 60): string {
