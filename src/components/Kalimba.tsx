@@ -134,7 +134,7 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
       <div className="star-tines">
         <div className="tine-row">
           {tines.map((tine) => {
-            const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 50;
+            const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 58;
             const { solfege, octave } = splitNoteName(tine.noteName);
             const nonce = hits[tine.position] ?? 0;
             return (

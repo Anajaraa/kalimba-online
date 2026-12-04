@@ -112,9 +112,9 @@ body {
 .star-tines {
   position: absolute;
   top: 36%;
-  left: 15%;
-  width: 70%;
-  height: 39%;
+  left: 18%;
+  width: 64%;
+  height: 37%;
 }
 .tine-row {
   display: flex;
