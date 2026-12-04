@@ -13,6 +13,8 @@ export const BRILHA_BRILHA_ESTRELINHA: Song = {
   title: "Brilha, Brilha Estrelinha",
   bpm: 100,
   tineCount: 17,
+  source: "catalog",
+  accuracy: "original",
   notes: [
     ...twinkleLine([0, 0, 4, 4, 5, 5, 4]),
     ...twinkleLine([3, 3, 2, 2, 1, 1, 0]),
@@ -34,6 +36,8 @@ export const ODE_A_ALEGRIA: Song = {
   artist: "Beethoven",
   bpm: 120,
   tineCount: 17,
+  source: "catalog",
+  accuracy: "original",
   notes: [...odeLine(ODE_A), ...odeLine(ODE_A_LINHA), ...odeLine(ODE_A), ...odeLine(ODE_A_LINHA)],
 };
 

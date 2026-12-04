@@ -92,6 +92,17 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
           <div>
             <p className="font-serif text-lg text-neutral-800">{song.title}</p>
             {song.artist && <p className="text-xs text-neutral-500">{song.artist}</p>}
+            {song.source && (
+              <p className="mt-1 text-[10px] text-neutral-400">
+                {song.source === "midi"
+                  ? "Importada de MIDI"
+                  : song.source === "catalog"
+                    ? "Melodia do catálogo"
+                    : "Gerada por IA"}
+                {song.accuracy === "transposed" && " · transposta"}
+                {song.accuracy === "approximate" && " · aproximada"}
+              </p>
+            )}
           </div>
           <div className="flex gap-1 rounded-full bg-rose-50 p-1 text-sm">
             <button

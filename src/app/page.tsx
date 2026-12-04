@@ -50,6 +50,8 @@ export default function Home() {
         bpm: data.bpm,
         tineCount: data.tineCount,
         notes: data.notes,
+        source: data.source,
+        accuracy: data.accuracy,
         aviso: data.aviso,
       });
     } catch {

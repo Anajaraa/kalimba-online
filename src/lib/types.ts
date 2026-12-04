@@ -7,12 +7,19 @@ export interface SongNote {
   beats: number;
 }
 
+export type SongSource = "catalog" | "midi" | "ai";
+export type SongAccuracy = "original" | "transposed" | "approximate";
+
 export interface Song {
   title: string;
   artist?: string;
   bpm: number;
   tineCount: TineCount;
   notes: SongNote[];
-  /** presente quando a cifra foi gerada por IA: aviso de que é uma aproximação */
+  /** de onde veio a melodia: catálogo pronto, MIDI importado ou gerada por IA */
+  source?: SongSource;
+  /** o quão fiel a melodia é ao original */
+  accuracy?: SongAccuracy;
+  /** aviso exibido ao usuário quando há alguma adaptação ou aproximação */
   aviso?: string;
 }

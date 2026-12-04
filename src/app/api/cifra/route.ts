@@ -1,7 +1,7 @@
 import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 import { NextResponse } from "next/server";
-import { degreesToPositions, describeTuningForPrompt, type TineCount } from "@/lib/kalimba-theory";
+import { degreesToPositions, type TineCount } from "@/lib/kalimba-theory";
 
 export const maxDuration = 300;
 
@@ -90,6 +90,8 @@ Seja honesto: isso é uma aproximação de memória, não uma transcrição ofic
       aviso: object.aviso,
       notes,
       tineCount,
+      source: "ai",
+      accuracy: "approximate",
     });
   } catch (err) {
     if (NoObjectGeneratedError.isInstance(err)) {

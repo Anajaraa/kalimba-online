@@ -1,6 +1,7 @@
 import { Midi } from "@tonejs/midi";
 import {
   degreesToPositions,
+  MAJOR_SCALE_STEPS,
   nearestDegreeForSemitone,
   type TineCount,
 } from "./kalimba-theory";
@@ -65,6 +66,33 @@ function pickMelodyTrack(midi: Midi): FlatNote[] {
   return chosen.notes.map((n) => ({ time: n.time, duration: n.duration, midi: n.midi }));
 }
 
+function isExactDiatonic(semitoneFromRoot: number): boolean {
+  const remainder = ((semitoneFromRoot % 12) + 12) % 12;
+  return MAJOR_SCALE_STEPS.includes(remainder);
+}
+
+/**
+ * Desloca a melodia inteira em oitavas pra caber no alcance 0..tineCount-1,
+ * mantendo o contorno (intervalos) intacto, centralizada o mais perto
+ * possível do meio do instrumento. Lança erro se a extensão da melodia
+ * (distância entre a nota mais grave e a mais aguda) for maior que o
+ * alcance disponível mesmo na melhor oitava possível.
+ */
+function centerDegreesInRange(degrees: number[], tineCount: TineCount): number[] {
+  const minDegree = Math.min(...degrees);
+  const maxDegree = Math.max(...degrees);
+  const minShift = Math.ceil(-minDegree / 7);
+  const maxShift = Math.floor((tineCount - 1 - maxDegree) / 7);
+  if (minShift > maxShift) {
+    throw new Error(
+      `A extensão dessa melodia é maior que o alcance de uma kalimba de ${tineCount} palhetas, mesmo trocando de oitava. Tente uma kalimba com mais palhetas ou uma versão mais curta do arquivo.`,
+    );
+  }
+  const idealShift = Math.round(((tineCount - 1) / 2 - (minDegree + maxDegree) / 2) / 7);
+  const octaveShift = Math.max(minShift, Math.min(maxShift, idealShift));
+  return octaveShift === 0 ? degrees : degrees.map((d) => d + octaveShift * 7);
+}
+
 /** Entre notas que começam quase juntas (acorde), fica só a mais aguda — a "voz" da melodia. */
 function collapseChordsToTopVoice(notes: FlatNote[]): FlatNote[] {
   const sorted = [...notes].sort((a, b) => a.time - b.time);
@@ -108,31 +136,41 @@ export function parseMidiToSong(
   const truncated = rawNotes.length > MAX_NOTES;
   const notesToUse = rawNotes.slice(0, MAX_NOTES);
 
+  const approximatedCount = notesToUse.filter(
+    (n) => !isExactDiatonic(n.midi + transpose - 60),
+  ).length;
   const prelimDegrees = notesToUse.map((n) => nearestDegreeForSemitone(n.midi + transpose - 60));
-  // Se a melodia inteira ficou alta/baixa demais pro alcance fixo da
-  // kalimba (0..tineCount-1), recentraliza em oitavas inteiras em vez de
-  // deixar o clamp de degreesToPositions esmagar as notas que ultrapassam.
-  const minDegree = Math.min(...prelimDegrees);
-  const maxDegree = Math.max(...prelimDegrees);
-  const octaveShift = Math.round(((minDegree + maxDegree) / 2 - (tineCount - 1) / 2) / 7);
-  const degrees =
-    octaveShift === 0 ? prelimDegrees : prelimDegrees.map((d) => d - octaveShift * 7);
+  const degrees = centerDegreesInRange(prelimDegrees, tineCount);
   const positions = degreesToPositions(tineCount, degrees);
   const notes = notesToUse.map((n, i) => {
     const beatsRaw = n.duration / secondsPerBeat;
-    const beats = Math.max(0.25, Math.min(4, Math.round(beatsRaw * 4) / 4));
+    const beats = Math.max(0.125, Math.round(beatsRaw * 8) / 8);
     return { position: positions[i], beats };
   });
 
   const title = midi.header.name?.trim() || fallbackTitle.replace(/\.[^/.]+$/, "");
+  const multiTrack = midi.tracks.filter((t) => t.channel !== 9 && t.notes.length > 0).length > 1;
+
+  const avisoParts = [
+    transpose === 0
+      ? "Importado de um arquivo MIDI, sem precisar transpor o tom."
+      : `Importado de um arquivo MIDI, transposto ${transpose > 0 ? "+" : ""}${transpose} semitons pra encaixar no tom fixo (Dó maior) da kalimba, preservando os intervalos.`,
+    approximatedCount > 0
+      ? ` ${approximatedCount} nota${approximatedCount > 1 ? "s" : ""} com sustenido/bemol foi${approximatedCount > 1 ? "ram" : ""} aproximada${approximatedCount > 1 ? "s" : ""} pro grau diatônico mais próximo, já que essa kalimba não tem semitons.`
+      : "",
+    truncated ? ` Só as primeiras ${MAX_NOTES} notas foram importadas.` : "",
+    multiTrack
+      ? " O arquivo tem mais de uma faixa — conferimos a mais provável, mas vale ouvir antes de praticar."
+      : "",
+  ];
 
   return {
     title,
     bpm,
     tineCount,
     notes,
-    aviso: truncated
-      ? "Importado de um arquivo MIDI — a melodia foi encaixada nas notas da kalimba em Dó maior e cortada nas primeiras notas pra caber na cifra."
-      : "Importado de um arquivo MIDI — a melodia foi encaixada nas notas disponíveis da kalimba em Dó maior.",
+    source: "midi",
+    accuracy: approximatedCount > 0 ? "approximate" : transpose !== 0 ? "transposed" : "original",
+    aviso: avisoParts.join(""),
   };
 }
