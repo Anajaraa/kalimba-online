@@ -13,8 +13,27 @@ import {
   tapsToSong,
   type RecordedTap,
 } from "@/lib/recordings";
+import { renderSongToMp3 } from "@/lib/export-audio";
+import { recordSongToVideo } from "@/lib/export-video";
 import type { TineCount } from "@/lib/kalimba-theory";
 import type { Song } from "@/lib/types";
+
+function slugify(title: string): string {
+  const slug = title
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+  return slug || "gravacao";
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 function formatSeconds(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -90,6 +109,46 @@ export default function Home() {
 
   function handleDiscardRecording() {
     setPendingTaps(null);
+  }
+
+  const [exportingAudio, setExportingAudio] = useState(false);
+  const [exportingVideo, setExportingVideo] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  async function handleDownloadMp3() {
+    if (!song || exportingAudio) return;
+    setExportError(null);
+    setExportingAudio(true);
+    try {
+      const blob = await renderSongToMp3(song);
+      downloadBlob(blob, `${slugify(song.title)}.mp3`);
+    } catch {
+      setExportError("Não consegui gerar o MP3. Tente de novo.");
+    } finally {
+      setExportingAudio(false);
+    }
+  }
+
+  async function handleDownloadVideo() {
+    if (!song || exportingVideo) return;
+    setExportError(null);
+    setExportingVideo(true);
+    setVideoProgress(0);
+    try {
+      const { blob, extension } = await recordSongToVideo(song, setVideoProgress);
+      downloadBlob(blob, `${slugify(song.title)}.${extension}`);
+    } catch {
+      setExportError("Não consegui gravar o vídeo. Tente de novo.");
+    } finally {
+      setExportingVideo(false);
+    }
+  }
+
+  function handleDeleteRecording(title: string) {
+    if (!window.confirm(`Apagar a gravação "${title}"? Essa ação não pode ser desfeita.`)) return;
+    setRecordings(deleteRecording(title));
+    if (song?.source === "recording" && song.title === title) setSong(null);
   }
 
   const handlePlayNote = useCallback((position: number) => {
@@ -306,6 +365,38 @@ export default function Home() {
               song={song}
               onHighlight={setActivePosition}
             />
+            {song.source === "recording" && (
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadMp3}
+                  disabled={exportingAudio}
+                  className="rounded-full border border-rose-200 bg-white/80 px-3 py-1.5 text-xs text-rose-500 shadow-sm hover:bg-rose-50 disabled:opacity-60"
+                >
+                  {exportingAudio ? "Gerando MP3..." : "⬇ Baixar MP3"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadVideo}
+                  disabled={exportingVideo}
+                  className="rounded-full border border-rose-200 bg-white/80 px-3 py-1.5 text-xs text-rose-500 shadow-sm hover:bg-rose-50 disabled:opacity-60"
+                >
+                  {exportingVideo
+                    ? `Gravando vídeo... ${Math.round(videoProgress * 100)}%`
+                    : "⬇ Baixar vídeo"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteRecording(song.title)}
+                  className="rounded-full border border-red-200 bg-white/80 px-3 py-1.5 text-xs text-red-500 shadow-sm hover:bg-red-50"
+                >
+                  🗑 Apagar esta gravação
+                </button>
+              </div>
+            )}
+            {exportError && (
+              <p className="mt-2 text-center text-xs text-red-500">{exportError}</p>
+            )}
           </div>
         )}
       </main>
@@ -339,20 +430,18 @@ export default function Home() {
               {recordings.map((r) => (
                 <div
                   key={r.title}
-                  className="flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-1 text-sm shadow-sm"
+                  className="flex items-center gap-1 rounded-full border border-emerald-200 bg-white py-1 pl-4 pr-1 text-sm shadow-sm"
                 >
-                  <button
-                    onClick={() => pickBuiltin(r)}
-                    className="px-2 text-emerald-600 hover:underline"
-                  >
+                  <button onClick={() => pickBuiltin(r)} className="text-emerald-600 hover:underline">
                     ▶ {r.title}
                   </button>
                   <button
-                    onClick={() => setRecordings(deleteRecording(r.title))}
-                    aria-label="Excluir gravação"
-                    className="px-1 text-neutral-400 hover:text-red-400"
+                    onClick={() => handleDeleteRecording(r.title)}
+                    aria-label={`Apagar gravação ${r.title}`}
+                    title="Apagar gravação"
+                    className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-neutral-400 hover:bg-red-50 hover:text-red-500"
                   >
-                    ×
+                    🗑
                   </button>
                 </div>
               ))}
