@@ -7,15 +7,71 @@ export const maxDuration = 300;
 
 const VALID_TINE_COUNTS = [8, 17, 21] as const;
 
+const SPOTIFY_URL_RE = /open\.spotify\.com\/(?:intl-\w+\/)?track\//i;
+const YOUTUBE_URL_RE = /(youtube\.com\/(watch\?v=|shorts\/)|youtu\.be\/)/i;
+
+function isUrl(input: string): boolean {
+  return /^https?:\/\//i.test(input.trim());
+}
+
+function cleanTitle(raw: string): string {
+  return raw
+    .replace(/[([][^\])]*(official|lyric|audio|video|hd|hq|4k|visualizer)[^\])]*[)\]]/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Resolve um link do Spotify ou YouTube pro nome da música/artista via oEmbed (sem precisar de API key). */
+async function resolveUrlToQuery(url: string): Promise<string | null> {
+  try {
+    if (SPOTIFY_URL_RE.test(url)) {
+      const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const title = cleanTitle(String(data.title ?? ""));
+      return title || null;
+    }
+    if (YOUTUBE_URL_RE.test(url)) {
+      const res = await fetch(
+        `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const title = cleanTitle(String(data.title ?? ""));
+      const author = typeof data.author_name === "string" ? data.author_name : undefined;
+      if (!title) return null;
+      return author ? `${title} - ${author}` : title;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
-  const songName = typeof body?.songName === "string" ? body.songName.trim() : "";
+  const input = typeof body?.songName === "string" ? body.songName.trim() : "";
   const tineCount = VALID_TINE_COUNTS.includes(body?.tineCount)
     ? (body.tineCount as TineCount)
     : 17;
 
-  if (!songName) {
+  if (!input) {
     return NextResponse.json({ error: "Informe o nome de uma música." }, { status: 400 });
+  }
+
+  let songName = input;
+  if (isUrl(input)) {
+    const resolved = await resolveUrlToQuery(input);
+    if (!resolved) {
+      return NextResponse.json(
+        {
+          error:
+            "Não consegui identificar a música a partir desse link. Tente colar o nome da música em vez do link.",
+        },
+        { status: 422 },
+      );
+    }
+    songName = resolved;
   }
 
   const schema = z.object({

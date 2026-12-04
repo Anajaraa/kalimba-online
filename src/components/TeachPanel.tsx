@@ -98,7 +98,9 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
                   ? "Importada de MIDI"
                   : song.source === "catalog"
                     ? "Melodia do catálogo"
-                    : "Gerada por IA"}
+                    : song.source === "recording"
+                      ? "Gravação sua"
+                      : "Gerada por IA"}
                 {song.accuracy === "transposed" && " · transposta"}
                 {song.accuracy === "approximate" && " · aproximada"}
               </p>

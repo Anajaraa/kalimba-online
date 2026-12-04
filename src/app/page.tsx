@@ -1,12 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Kalimba } from "@/components/Kalimba";
 import { TeachPanel, type TeachPanelHandle } from "@/components/TeachPanel";
 import { BUILTIN_SONGS } from "@/lib/songs";
 import { parseMidiToSong } from "@/lib/midi-import";
+import {
+  MAX_RECORDING_MS,
+  deleteRecording,
+  loadRecordings,
+  saveRecording,
+  tapsToSong,
+  type RecordedTap,
+} from "@/lib/recordings";
 import type { TineCount } from "@/lib/kalimba-theory";
 import type { Song } from "@/lib/types";
+
+function formatSeconds(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
 
 const TINE_OPTIONS: TineCount[] = [8, 17, 21];
 
@@ -21,6 +35,69 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [importingMidi, setImportingMidi] = useState(false);
   const midiInputRef = useRef<HTMLInputElement>(null);
+
+  const [recordings, setRecordings] = useState<Song[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordElapsedMs, setRecordElapsedMs] = useState(0);
+  const [pendingTaps, setPendingTaps] = useState<RecordedTap[] | null>(null);
+  const [recordingName, setRecordingName] = useState("");
+  const recordingRef = useRef(false);
+  const tapsRef = useRef<RecordedTap[]>([]);
+  const recordStartRef = useRef(0);
+  const recordTineCountRef = useRef<TineCount>(tineCount);
+  const recordIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o localStorage no mount
+    setRecordings(loadRecordings());
+    return () => {
+      if (recordIntervalRef.current) clearInterval(recordIntervalRef.current);
+    };
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
+    setIsRecording(false);
+    if (recordIntervalRef.current) clearInterval(recordIntervalRef.current);
+    if (tapsRef.current.length > 0) {
+      setPendingTaps([...tapsRef.current]);
+      setRecordingName(`Minha gravação ${recordings.length + 1}`);
+    }
+  }, [recordings.length]);
+
+  function startRecording() {
+    setPendingTaps(null);
+    tapsRef.current = [];
+    recordTineCountRef.current = tineCount;
+    recordStartRef.current = Date.now();
+    recordingRef.current = true;
+    setIsRecording(true);
+    setRecordElapsedMs(0);
+    recordIntervalRef.current = setInterval(() => {
+      const elapsed = Date.now() - recordStartRef.current;
+      setRecordElapsedMs(elapsed);
+      if (elapsed >= MAX_RECORDING_MS) stopRecording();
+    }, 250);
+  }
+
+  function handleSaveRecording() {
+    if (!pendingTaps || pendingTaps.length === 0) return;
+    const newSong = tapsToSong(pendingTaps, recordTineCountRef.current, recordingName);
+    setRecordings(saveRecording(newSong));
+    setPendingTaps(null);
+  }
+
+  function handleDiscardRecording() {
+    setPendingTaps(null);
+  }
+
+  const handlePlayNote = useCallback((position: number) => {
+    teachPanelRef.current?.notifyPlayed(position);
+    if (recordingRef.current) {
+      tapsRef.current.push({ position, atMs: Date.now() - recordStartRef.current });
+    }
+  }, []);
 
   function pickBuiltin(s: Song) {
     setError(null);
@@ -89,7 +166,7 @@ export default function Home() {
           <Kalimba
             tineCount={tineCount}
             activePosition={activePosition}
-            onPlayNote={(position) => teachPanelRef.current?.notifyPlayed(position)}
+            onPlayNote={handlePlayNote}
           />
           <p className="mt-2 text-center text-xs text-neutral-400">
             {tineCount} palhetas · Dó maior
@@ -115,6 +192,51 @@ export default function Home() {
           ))}
         </div>
 
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {!isRecording && !pendingTaps && (
+            <button
+              type="button"
+              onClick={startRecording}
+              className="flex items-center gap-2 rounded-full border border-rose-200 bg-white/80 px-4 py-1.5 text-sm text-rose-500 shadow-sm hover:bg-rose-50"
+            >
+              ● Gravar o que eu tocar (até 1 min)
+            </button>
+          )}
+          {isRecording && (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="flex items-center gap-2 rounded-full bg-red-400 px-4 py-1.5 text-sm font-medium text-white shadow animate-pulse hover:bg-red-500"
+            >
+              ■ Gravando... {formatSeconds(Math.floor(recordElapsedMs / 1000))} / 1:00
+            </button>
+          )}
+          {pendingTaps && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <input
+                value={recordingName}
+                onChange={(e) => setRecordingName(e.target.value)}
+                placeholder="Nome da gravação"
+                className="min-w-0 flex-1 rounded-full border border-rose-200 bg-white/80 px-4 py-1.5 text-sm outline-none focus:border-rose-300"
+              />
+              <button
+                type="button"
+                onClick={handleSaveRecording}
+                className="rounded-full bg-rose-300 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-400"
+              >
+                Salvar
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardRecording}
+                className="rounded-full border border-rose-200 px-3 py-1.5 text-sm text-rose-400 hover:bg-rose-50"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+        </div>
+
         <form
           onSubmit={handleGenerate}
           className="mt-6 flex w-full max-w-md flex-wrap items-center justify-center gap-2"
@@ -122,7 +244,7 @@ export default function Home() {
           <input
             value={songQuery}
             onChange={(e) => setSongQuery(e.target.value)}
-            placeholder="Nome da música que quer aprender..."
+            placeholder="Nome da música, ou link do Spotify/YouTube..."
             disabled={loading}
             className="min-w-0 flex-1 rounded-full border border-rose-200 bg-white/80 px-4 py-2 text-sm outline-none focus:border-rose-300 disabled:opacity-60"
           />
@@ -144,8 +266,8 @@ export default function Home() {
         )}
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <p className="mt-1 max-w-md text-center text-[11px] text-neutral-400">
-          A cifra é gerada por IA a partir do nome da música — é uma aproximação, não uma
-          transcrição oficial.
+          A cifra é gerada por IA a partir do nome da música (ou de um link do Spotify/YouTube) —
+          é uma aproximação, não uma transcrição oficial.
         </p>
 
         <div className="mt-4 flex flex-col items-center gap-1">
@@ -206,6 +328,38 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {recordings.length > 0 && (
+        <section className="w-full bg-rose-50/70 px-4 py-8">
+          <div className="mx-auto flex max-w-xl flex-col items-center">
+            <h2 className="mb-4 flex items-center gap-2 font-serif text-lg text-rose-900">
+              ♪ Minhas gravações
+            </h2>
+            <div className="flex flex-wrap justify-center gap-3">
+              {recordings.map((r) => (
+                <div
+                  key={r.title}
+                  className="flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-1 text-sm shadow-sm"
+                >
+                  <button
+                    onClick={() => pickBuiltin(r)}
+                    className="px-2 text-emerald-600 hover:underline"
+                  >
+                    ▶ {r.title}
+                  </button>
+                  <button
+                    onClick={() => setRecordings(deleteRecording(r.title))}
+                    aria-label="Excluir gravação"
+                    className="px-1 text-neutral-400 hover:text-red-400"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <footer className="w-full py-6 text-center text-xs text-neutral-400">
         Projetado por{" "}
