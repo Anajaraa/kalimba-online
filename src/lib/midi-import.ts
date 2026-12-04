@@ -108,7 +108,15 @@ export function parseMidiToSong(
   const truncated = rawNotes.length > MAX_NOTES;
   const notesToUse = rawNotes.slice(0, MAX_NOTES);
 
-  const degrees = notesToUse.map((n) => nearestDegreeForSemitone(n.midi + transpose - 60));
+  const prelimDegrees = notesToUse.map((n) => nearestDegreeForSemitone(n.midi + transpose - 60));
+  // Se a melodia inteira ficou alta/baixa demais pro alcance fixo da
+  // kalimba (0..tineCount-1), recentraliza em oitavas inteiras em vez de
+  // deixar o clamp de degreesToPositions esmagar as notas que ultrapassam.
+  const minDegree = Math.min(...prelimDegrees);
+  const maxDegree = Math.max(...prelimDegrees);
+  const octaveShift = Math.round(((minDegree + maxDegree) / 2 - (tineCount - 1) / 2) / 7);
+  const degrees =
+    octaveShift === 0 ? prelimDegrees : prelimDegrees.map((d) => d - octaveShift * 7);
   const positions = degreesToPositions(tineCount, degrees);
   const notes = notesToUse.map((n, i) => {
     const beatsRaw = n.duration / secondsPerBeat;
