@@ -19,17 +19,19 @@
   --star-ink: oklch(0.40 0.045 38);
   --star-shadow: oklch(0.62 0.07 25 / 0.18);
   --bridge: oklch(0.80 0.013 85);
-  --tine: oklch(0.885 0.012 82);
-  --tine-shine: oklch(0.965 0.008 86);
-  --tine-shade: oklch(0.72 0.02 70);
+  --tine: oklch(0.82 0.022 75);
+  --tine-shine: oklch(0.90 0.016 80);
+  --tine-shade: oklch(0.60 0.035 62);
+  --tine-outline: oklch(0.52 0.04 60 / 0.55);
 }
 
 .dark {
   --glass-light: oklch(0.80 0.013 190 / 0.45);
   --glass-clear: oklch(0.70 0.013 195 / 0.20);
-  --tine: oklch(0.82 0.012 82);
-  --tine-shine: oklch(0.92 0.008 86);
-  --tine-shade: oklch(0.62 0.02 70);
+  --tine: oklch(0.74 0.02 75);
+  --tine-shine: oklch(0.84 0.015 80);
+  --tine-shade: oklch(0.52 0.03 62);
+  --tine-outline: oklch(0.30 0.03 60 / 0.6);
 }
 
 @theme inline {
@@ -48,6 +50,7 @@ body {
 
 .kalimba-star {
   aspect-ratio: 600 / 580;
+  container-type: inline-size;
 }
 .star-body {
   position: absolute;
@@ -129,7 +132,10 @@ body {
 .tine-face {
   border-radius: 4px 4px 8px 8px;
   background: linear-gradient(90deg, var(--tine-shade), var(--tine-shine) 35%, var(--tine) 75%, var(--tine-shade));
-  box-shadow: 1px 4px 3px var(--star-shadow), inset 0 -2px 2px var(--tine-shade);
+  box-shadow:
+    0 0 0 1px var(--tine-outline),
+    1px 4px 3px var(--star-shadow),
+    inset 0 -2px 2px var(--tine-shade);
   transform-origin: 50% 0;
 }
 .tine::before {
@@ -137,11 +143,13 @@ body {
   position: absolute;
   bottom: 100%;
   height: 4.5rem;
-  max-height: 8vw;
+  max-height: 8cqw;
   width: 100%;
   border-radius: 5px 5px 0 0;
   background: linear-gradient(90deg, var(--tine-shade), var(--tine-shine) 40%, var(--tine-shade));
-  box-shadow: 1px 0 2px var(--star-shadow);
+  box-shadow:
+    0 0 0 1px var(--tine-outline),
+    1px 0 2px var(--star-shadow);
 }
 .tine:hover .tine-face {
   filter: brightness(1.08);
@@ -245,7 +253,7 @@ body {
     right: 4%;
   }
   .tine::before {
-    height: 11vw;
+    height: 11cqw;
     max-height: 50px;
   }
   .kalimba-bridge {
