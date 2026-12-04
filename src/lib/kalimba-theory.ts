@@ -52,6 +52,10 @@ function scaleDegreeToMidi(rootMidi: number, degreeIndex: number): number {
  */
 export function buildTines(tineCount: TineCount, rootMidi = 60): Tine[] {
   const physicalCenter = Math.floor((tineCount - 1) / 2);
+  // Centro "geometrico" (pode ser fracionario em contagens pares) usado só
+  // pra distanceFromCenter, pra manter o afunilamento visual simetrico dos
+  // dois lados — physicalCenter (inteiro) continua sendo o grave real.
+  const visualCenter = (tineCount - 1) / 2;
   const physicalIndexByMelo: number[] = new Array(tineCount);
 
   physicalIndexByMelo[0] = physicalCenter;
@@ -87,7 +91,7 @@ export function buildTines(tineCount: TineCount, rootMidi = 60): Tine[] {
       noteName: `${label}${octave}`,
       freq: midiToFreq(midi),
       isCenter: physicalIndex === physicalCenter,
-      distanceFromCenter: Math.abs(physicalIndex - physicalCenter),
+      distanceFromCenter: Math.abs(physicalIndex - visualCenter),
     };
   }
 
