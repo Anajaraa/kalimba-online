@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   buildKeyMap,
   buildTines,
@@ -9,29 +9,50 @@ import {
 } from "@/lib/kalimba-theory";
 import { playKalimbaTone, unlockAudio } from "@/lib/audio";
 
-const TINE_COLORS = [
-  "#A7D8E8", // dó - azul
-  "#B6E3C6", // ré - verde
-  "#F6E6A1", // mi - amarelo
-  "#F3C9A1", // fá - pêssego
-  "#F0B8C8", // sol - rosa
-  "#CDB6E8", // lá - lilás
-  "#9FE0D6", // ti - menta
-];
-
 interface KalimbaProps {
   tineCount: TineCount;
   activePosition?: number | null;
   onPlayNote?: (position: number) => void;
 }
 
-const VBW = 480; // largura do viewBox
-const VBH = 560; // altura do viewBox — mais alta que larga pra caber orelhas e rosto
+const STAR_SHAPE =
+  "M268 51 Q300 2 332 51 L397 154 Q406 169 425 173 L542 192 Q593 201 567 248 L495 352 Q485 367 488 387 L501 505 Q507 561 454 543 L319 493 Q300 486 281 493 L146 543 Q93 561 99 505 L112 387 Q115 367 105 352 L33 248 Q7 201 58 192 L175 173 Q194 169 203 154 Z";
+
+const CONFETTI = Array.from({ length: 108 }, (_, i) => ({
+  x: 55 + (i % 9) * 61 + Math.sin(i * 3) * 14,
+  y: 58 + Math.floor(i / 9) * 43 + Math.cos(i * 2) * 12,
+  size: i % 7 === 0 ? 11 : i % 3 === 0 ? 7 : 4,
+  rotation: (i * 37) % 90,
+  color: i % 5,
+}));
+
+function splitNoteName(noteName: string): { solfege: string; octave: string } {
+  const octave = noteName.match(/\d+$/)?.[0] ?? "";
+  const solfege = noteName.slice(0, noteName.length - octave.length);
+  return { solfege, octave };
+}
 
 export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps) {
+  const id = useId().replace(/:/g, "");
   const tines = useMemo(() => buildTines(tineCount), [tineCount]);
   const keyMap = useMemo(() => buildKeyMap(tineCount), [tineCount]);
-  const [pressedPosition, setPressedPosition] = useState<number | null>(null);
+  const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
+  const [hits, setHits] = useState<Record<number, number>>({});
+  const [prevActivePosition, setPrevActivePosition] = useState(activePosition);
+
+  const bump = useCallback((position: number) => {
+    setHits((h) => ({ ...h, [position]: (h[position] ?? 0) + 1 }));
+  }, []);
+
+  // Marca a palheta destacada pela cifra como "tocada" ajustando o estado
+  // durante a renderizacao (em vez de um efeito), evitando o cascading
+  // render de chamar setState dentro de um useEffect.
+  if (activePosition !== prevActivePosition) {
+    setPrevActivePosition(activePosition);
+    if (activePosition != null) {
+      setHits((h) => ({ ...h, [activePosition]: (h[activePosition] ?? 0) + 1 }));
+    }
+  }
 
   const triggerPosition = useCallback(
     (position: number) => {
@@ -40,12 +61,9 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
       unlockAudio();
       playKalimbaTone(tine.freq);
       onPlayNote?.(position);
-      setPressedPosition(position);
-      window.setTimeout(() => {
-        setPressedPosition((current) => (current === position ? null : current));
-      }, 160);
+      bump(position);
     },
-    [tines, onPlayNote],
+    [tines, onPlayNote, bump],
   );
 
   useEffect(() => {
@@ -61,281 +79,93 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [keyMap, triggerPosition]);
 
-  const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
-
-  const cx = VBW / 2;
-
-  // geometria da barra e da área dos tubos, posicionadas sob o focinho do gato
-  const barX = VBW * 0.1;
-  const barW = VBW * 0.8;
-  const barY = VBH * 0.5;
-  const barH = VBH * 0.018;
-
-  const tubesLeft = VBW * 0.133;
-  const tubesRight = VBW * 0.867;
-  const tubesTop = barY + barH;
-  const tubesBottom = VBH * 0.84;
-  const maxTubeH = tubesBottom - tubesTop;
-
-  const gap = tineCount > 18 ? 2.5 : 3.5;
-  const usableWidth = tubesRight - tubesLeft - gap * (tineCount - 1);
-  const tubeW = usableWidth / tineCount;
-
-  const headClipId = "kalimba-cat-head-clip";
-  const headPath = useMemo(() => catHeadPath(cx), [cx]);
-
   return (
-    <div className="relative mx-auto w-full max-w-xl select-none">
-      <svg viewBox={`0 0 ${VBW} ${VBH}`} className="h-auto w-full drop-shadow-md" aria-hidden={false}>
+    <div className="kalimba-star relative mx-auto w-full" aria-label="Kalimba em formato de estrela">
+      <svg className="star-body" viewBox="0 0 600 580" aria-hidden="true">
         <defs>
-          <linearGradient id="headGrad" x1="0" y1="0" x2="0.3" y2="1">
-            <stop offset="0%" stopColor="#e3b27e" />
-            <stop offset="55%" stopColor="#c9935f" />
-            <stop offset="100%" stopColor="#a9754a" />
-          </linearGradient>
-          <linearGradient id="earGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f6cdd6" />
-            <stop offset="100%" stopColor="#f0b8c8" />
-          </linearGradient>
-          <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c7a894" />
-            <stop offset="100%" stopColor="#a9876f" />
-          </linearGradient>
-          <linearGradient id="tubeShine" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#cfc9c0" />
-            <stop offset="30%" stopColor="#f7f4ef" />
-            <stop offset="50%" stopColor="#ffffff" />
-            <stop offset="70%" stopColor="#f7f4ef" />
-            <stop offset="100%" stopColor="#cfc9c0" />
-          </linearGradient>
-          <filter id="woodGrain" x="-20%" y="-20%" width="140%" height="140%">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.012 0.09"
-              numOctaves={4}
-              seed={7}
-              result="noise"
-            />
-            <feColorMatrix
-              in="noise"
-              type="matrix"
-              values="0 0 0 0 0.45
-                      0 0 0 0 0.3
-                      0 0 0 0 0.16
-                      0 0 0 0.9 0"
-              result="tintedNoise"
-            />
-            <feComposite in="tintedNoise" in2="SourceGraphic" operator="in" />
-          </filter>
-          <clipPath id={headClipId}>
-            <path d={headPath} />
+          <clipPath id={`${id}-clip`}>
+            <path d={STAR_SHAPE} />
           </clipPath>
-          <filter id="tubeGlow" x="-60%" y="-60%" width="220%" height="220%">
-            <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#fb7185" floodOpacity="0.85" />
-          </filter>
+          <linearGradient id={`${id}-glass`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" className="glass-light" />
+            <stop offset="0.45" className="glass-clear" />
+            <stop offset="0.75" className="glass-light" />
+            <stop offset="1" className="glass-clear" />
+          </linearGradient>
+          <linearGradient id={`${id}-edge`} x1="0" y1="0" x2="1" y2="0.6">
+            <stop offset="0" className="glass-rim-shadow" />
+            <stop offset="0.24" className="glass-rim-light" />
+            <stop offset="0.5" className="glass-rim-shadow" />
+            <stop offset="0.74" className="glass-rim-light" />
+            <stop offset="1" className="glass-rim-shadow" />
+          </linearGradient>
         </defs>
 
-        {/* corpo da kalimba: rosto de gato com textura de madeira */}
         <path
-          d={headPath}
-          fill="url(#headGrad)"
-          stroke="#8a5c37"
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-        />
-        <g clipPath={`url(#${headClipId})`} opacity={0.5} style={{ mixBlendMode: "multiply" }}>
-          <rect x={0} y={0} width={VBW} height={VBH} filter="url(#woodGrain)" />
-        </g>
-        <path
-          d={headPath}
-          fill="none"
-          stroke="#fff3df"
-          strokeWidth={3}
-          strokeLinejoin="round"
-          opacity={0.35}
-          clipPath={`url(#${headClipId})`}
-          transform="translate(-3,-3)"
+          className="star-outline"
+          d={STAR_SHAPE}
+          fill={`url(#${id}-glass)`}
+          stroke={`url(#${id}-edge)`}
         />
 
-        {/* orelhinhas internas */}
-        <path d={earInnerPath(cx, "left")} fill="url(#earGrad)" />
-        <path d={earInnerPath(cx, "right")} fill="url(#earGrad)" />
-
-        {/* olhos */}
-        {[-1, 1].map((s) => (
-          <g key={s} transform={`translate(${cx + s * 80}, 172)`}>
-            <ellipse rx={16} ry={20} fill="#3f2f30" />
-            <circle cx={-4 * s} cy={-6} r={4.5} fill="#ffffff" opacity={0.9} />
-          </g>
-        ))}
-
-        {/* nariz */}
-        <path d={`M ${cx - 12} 214 L ${cx + 12} 214 L ${cx} 228 Z`} fill="#e8879c" />
-
-        {/* boca */}
-        <path
-          d={`M ${cx} 230 Q ${cx - 10} 242 ${cx - 22} 232 M ${cx} 230 Q ${cx + 10} 242 ${cx + 22} 232`}
-          stroke="#3f2f30"
-          strokeWidth={2.5}
-          fill="none"
-          strokeLinecap="round"
-        />
-
-        {/* bigodes */}
-        {[-1, 1].flatMap((s) =>
-          [-10, 2, 14].map((dy) => (
-            <line
-              key={`${s}-${dy}`}
-              x1={cx + s * 70}
-              y1={236 + dy}
-              x2={cx + s * 135}
-              y2={236 + dy * 1.6}
-              stroke="#3f2f30"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-              opacity={0.55}
+        <g clipPath={`url(#${id}-clip)`}>
+          {CONFETTI.map((star, i) => (
+            <path
+              key={i}
+              className={`glass-confetti confetti-${star.color}`}
+              d="M0 -1 L0.29 -0.31 L0.95 -0.31 L0.47 0.15 L0.59 0.81 L0 0.46 L-0.59 0.81 L-0.47 0.15 L-0.95 -0.31 L-0.29 -0.31 Z"
+              transform={`translate(${star.x} ${star.y}) rotate(${star.rotation}) scale(${star.size})`}
             />
-          )),
-        )}
+          ))}
+          <path className="glass-reflection" d="M230 70 L70 480 L115 530 L318 42 Z" />
+        </g>
 
-        <rect x={barX} y={barY} width={barW} height={barH} rx={barH / 2} fill="url(#barGrad)" />
-
-        {tines.map((tine) => {
-          const tubeH = maxTubeH - (tine.distanceFromCenter / maxDistance) * maxTubeH * 0.6;
-          const tubeX = tubesLeft + (tubeW + gap) * (tine.position - 1);
-          const color = TINE_COLORS[(tine.position - 1) % TINE_COLORS.length];
-          const isHighlighted = activePosition === tine.position;
-          const isPressed = pressedPosition === tine.position;
-          const isActive = isHighlighted || isPressed;
-          const badgeW = tubeW * 0.95;
-          const badgeH = tubeW * 0.95;
-          const badgeFont = tubeW * 0.4;
-
-          return (
-            <g
-              key={tine.position}
-              role="button"
-              aria-label={`Palheta ${tine.position}, nota ${tine.noteName}`}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                triggerPosition(tine.position);
-              }}
-              filter={isActive ? "url(#tubeGlow)" : undefined}
-              style={{
-                cursor: "pointer",
-                transform: isActive ? `translateY(${-VBH * 0.022}px) scale(1.06)` : undefined,
-                transformOrigin: `${tubeX + tubeW / 2}px ${tubesTop + tubeH}px`,
-                transition: "transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1)",
-              }}
-            >
-              <rect
-                x={tubeX}
-                y={tubesTop}
-                width={tubeW}
-                height={tubeH}
-                rx={tubeW / 2}
-                fill="url(#tubeShine)"
-                stroke={isActive ? "#fb7185" : "#00000022"}
-                strokeWidth={isActive ? 3 : 1}
-              />
-              <g transform={`translate(${tubeX + tubeW / 2}, ${tubesTop + tubeH * 0.78})`}>
-                <rect
-                  x={-badgeW / 2}
-                  y={-badgeH / 2}
-                  width={badgeW}
-                  height={badgeH}
-                  rx={badgeH / 2}
-                  fill={color}
-                  stroke={isActive ? "#fb7185" : "#ffffffaa"}
-                  strokeWidth={isActive ? 2.5 : 1}
-                />
-                {isActive && (
-                  <rect
-                    x={-badgeW / 2 - 4}
-                    y={-badgeH / 2 - 4}
-                    width={badgeW + 8}
-                    height={badgeH + 8}
-                    rx={(badgeH + 8) / 2}
-                    fill="none"
-                    stroke="#fb7185"
-                    strokeWidth={2}
-                    opacity={0.7}
-                  />
-                )}
-                <text
-                  y={-badgeFont * 0.12}
-                  textAnchor="middle"
-                  fontSize={badgeFont * 0.62}
-                  fontWeight={700}
-                  fill="#44403c"
-                >
-                  {tine.noteName}
-                </text>
-                <text
-                  y={badgeFont * 0.6}
-                  textAnchor="middle"
-                  fontSize={badgeFont * 0.55}
-                  fontWeight={600}
-                  fill="#57534e"
-                >
-                  {keyForPosition(tineCount, tine.position)}
-                </text>
-              </g>
-            </g>
-          );
-        })}
+        <path
+          className="star-inner-rim"
+          d={STAR_SHAPE}
+          transform="translate(300 290) scale(0.968) translate(-300 -290)"
+        />
+        <path
+          className="star-glint"
+          d="M283 48 Q297 30 311 48 M46 216 Q31 225 48 252 M114 479 L111 511 Q111 531 132 527"
+        />
       </svg>
+
+      <div className="star-tines">
+        <div className="tine-row">
+          {tines.map((tine) => {
+            const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 50;
+            const { solfege, octave } = splitNoteName(tine.noteName);
+            const nonce = hits[tine.position] ?? 0;
+            return (
+              <button
+                key={tine.position}
+                type="button"
+                aria-label={`Tocar ${solfege}${octave}`}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  triggerPosition(tine.position);
+                }}
+                onClick={(e) => {
+                  if (e.detail === 0) triggerPosition(tine.position);
+                }}
+                className="tine relative min-w-0 flex-1 cursor-pointer touch-none select-none p-0 outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                style={{ height: `${heightPct}%` }}
+              >
+                <span key={nonce} className={`tine-face absolute inset-0${nonce ? " tine-hit" : ""}`} />
+                <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
+                  {keyForPosition(tineCount, tine.position)}
+                </span>
+                <span className="tine-note pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
+                  <span>{solfege}</span>
+                  <span>{octave}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div aria-hidden className="kalimba-bridge" />
+      </div>
     </div>
   );
-}
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/**
- * Spline de Catmull-Rom fechada, convertida pra uma sequência de curvas
- * cúbicas — usada pra desenhar a silhueta orgânica do rosto de gato a
- * partir de poucos pontos de controle, em vez de path data cravado.
- */
-function catmullRomClosed(points: Point[]): string {
-  const n = points.length;
-  const segments: string[] = [`M ${points[0].x} ${points[0].y}`];
-  for (let i = 0; i < n; i++) {
-    const p0 = points[(i - 1 + n) % n];
-    const p1 = points[i];
-    const p2 = points[(i + 1) % n];
-    const p3 = points[(i + 2) % n];
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-    segments.push(
-      `C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
-    );
-  }
-  return segments.join(" ") + " Z";
-}
-
-function catHeadPath(cx: number): string {
-  const points: Point[] = [
-    { x: cx, y: 80 }, // vale entre as orelhas
-    { x: cx + 115, y: 30 }, // ponta orelha direita
-    { x: cx + 170, y: 110 }, // base externa orelha direita
-    { x: cx + 218, y: 260 }, // bochecha direita
-    { x: cx + 160, y: 460 }, // mandíbula direita
-    { x: cx, y: 500 }, // queixo
-    { x: cx - 160, y: 460 }, // mandíbula esquerda
-    { x: cx - 218, y: 260 }, // bochecha esquerda
-    { x: cx - 170, y: 110 }, // base externa orelha esquerda
-    { x: cx - 115, y: 30 }, // ponta orelha esquerda
-  ];
-  return catmullRomClosed(points);
-}
-
-function earInnerPath(cx: number, side: "left" | "right"): string {
-  const s = side === "right" ? 1 : -1;
-  const p0 = { x: cx + s * 130, y: 65 };
-  const p1 = { x: cx + s * 150, y: 95 };
-  const p2 = { x: cx + s * 110, y: 105 };
-  return `M ${p0.x} ${p0.y} Q ${p1.x} ${p1.y} ${p2.x} ${p2.y} Q ${p0.x + s * 10} ${p0.y + 20} ${p0.x} ${p0.y} Z`;
 }
