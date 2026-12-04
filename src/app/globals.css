@@ -111,10 +111,10 @@ body {
 }
 .star-tines {
   position: absolute;
-  top: 36%;
+  top: 42%;
   left: 18%;
   width: 64%;
-  height: 37%;
+  height: 31%;
 }
 .tine-row {
   display: flex;
@@ -142,8 +142,8 @@ body {
   content: "";
   position: absolute;
   bottom: 100%;
-  height: 4.5rem;
-  max-height: 8cqw;
+  height: 3.3rem;
+  max-height: 5.8cqw;
   width: 100%;
   border-radius: 5px 5px 0 0;
   background: linear-gradient(90deg, var(--tine-shade), var(--tine-shine) 40%, var(--tine-shade));
@@ -253,8 +253,8 @@ body {
     right: 4%;
   }
   .tine::before {
-    height: 11cqw;
-    max-height: 50px;
+    height: 8cqw;
+    max-height: 36px;
   }
   .kalimba-bridge {
     box-shadow: 0 3px 0 var(--bridge-support), 0 -5px 0 var(--bridge-support), 0 4px 4px var(--star-shadow);
