@@ -152,7 +152,10 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
                 className="tine relative min-w-0 flex-1 cursor-pointer touch-none select-none p-0 outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                 style={{ height: `${heightPct}%` }}
               >
-                <span key={nonce} className={`tine-face absolute inset-0${nonce ? " tine-hit" : ""}`} />
+                <span
+                  key={nonce}
+                  className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""}`}
+                />
                 <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
                   {keyForPosition(tineCount, tine.position)}
                 </span>
