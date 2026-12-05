@@ -88,6 +88,9 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [importingMidi, setImportingMidi] = useState(false);
   const midiInputRef = useRef<HTMLInputElement>(null);
+  const [importingAudio, setImportingAudio] = useState(false);
+  const [audioImportProgress, setAudioImportProgress] = useState(0);
+  const audioInputRef = useRef<HTMLInputElement>(null);
 
   const [recordings, setRecordings] = useState<Song[]>([]);
   const [isRecording, setIsRecording] = useState(false);
@@ -248,6 +251,28 @@ export default function Home() {
     } finally {
       setImportingMidi(false);
       if (midiInputRef.current) midiInputRef.current.value = "";
+    }
+  }
+
+  async function handleAudioFile(file: File) {
+    setImportingAudio(true);
+    setAudioImportProgress(0);
+    setError(null);
+    try {
+      const { audioFileToMidi } = await import("@/lib/audio-to-midi");
+      const midiBuffer = await audioFileToMidi(file, setAudioImportProgress);
+      const parsed = parseMidiToSong(midiBuffer, tineCount, file.name);
+      parsed.source = "midi";
+      parsed.accuracy = "approximate";
+      parsed.aviso = `Transcrito automaticamente de um áudio (Basic Pitch) — ${parsed.aviso ?? ""}`.trim();
+      setSong(parsed);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Não consegui transcrever esse arquivo de áudio.",
+      );
+    } finally {
+      setImportingAudio(false);
+      if (audioInputRef.current) audioInputRef.current.value = "";
     }
   }
 
@@ -456,6 +481,35 @@ export default function Home() {
           <p className="max-w-md text-center text-[11px] text-neutral-400">
             Tem o MIDI da música? Importe direto — fica 100% fiel à melodia original, só encaixada
             nas notas da kalimba.
+          </p>
+
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleAudioFile(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={importingAudio}
+            onClick={() => audioInputRef.current?.click()}
+            className="mt-2 flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-1.5 text-sm text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-60"
+          >
+            {importingAudio && (
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+            )}
+            {importingAudio
+              ? `Transcrevendo... ${Math.round(audioImportProgress * 100)}%`
+              : "Importar áudio (experimental)"}
+          </button>
+          <p className="max-w-md text-center text-[11px] text-neutral-400">
+            Tem uma gravação (voz ou instrumento solo)? A transcrição roda no seu navegador
+            (Basic Pitch) e tende a funcionar melhor com áudio limpo, sem banda inteira tocando
+            junto.
           </p>
         </div>
 

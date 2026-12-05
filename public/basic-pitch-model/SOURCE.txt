@@ -1,0 +1,4 @@
+Modelo TF.js vendorizado do pacote npm @spotify/basic-pitch@1.0.1
+https://github.com/spotify/basic-pitch
+
+Apache License 2.0 — ver LICENSE neste diretório.
