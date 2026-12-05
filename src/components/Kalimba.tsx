@@ -34,6 +34,16 @@ const CONFETTI = Array.from({ length: 108 }, (_, i) => ({
   color: i % 5,
 }));
 
+const SOLFEGE_TO_LETTER: Record<string, string> = {
+  DÓ: "C",
+  RÉ: "D",
+  MI: "E",
+  FÁ: "F",
+  SOL: "G",
+  LÁ: "A",
+  SI: "B",
+};
+
 function splitNoteName(noteName: string): { solfege: string; octave: string } {
   const octave = noteName.match(/\d+$/)?.[0] ?? "";
   const solfege = noteName.slice(0, noteName.length - octave.length);
@@ -182,7 +192,9 @@ export function Kalimba({
                   className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""} ${isActive ? "tine-active" : ""}`}
                 />
                 <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
-                  {labelType === "number" ? tine.position : solfege}
+                  {labelType === "number"
+                    ? tine.position
+                    : `${SOLFEGE_TO_LETTER[solfege] ?? solfege}${octave}`}
                 </span>
                 <span className="tine-note pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
                   <span>{solfege}</span>
