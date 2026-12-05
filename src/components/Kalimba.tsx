@@ -161,6 +161,7 @@ export function Kalimba({
             const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 58;
             const { solfege, octave } = splitNoteName(tine.noteName);
             const nonce = hits[tine.position] ?? 0;
+            const isActive = tine.position === activePosition;
             return (
               <button
                 key={tine.position}
@@ -178,7 +179,7 @@ export function Kalimba({
               >
                 <span
                   key={nonce}
-                  className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""}`}
+                  className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""} ${isActive ? "tine-active" : ""}`}
                 />
                 <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
                   {labelType === "number" ? tine.position : solfege}
