@@ -133,6 +133,21 @@ Seja honesto: isso é uma aproximação de memória, não uma transcrição ofic
       prompt: `Música: "${songName}". Lembre os acordes e o solfejo real dessa melodia e transcreva fielmente o contorno, com o refrão bem reconhecível — ela precisa soar como ESSA música específica, não um padrão genérico.`,
     });
 
+    // Quando o modelo não conhece a música de verdade, em vez de admitir isso
+    // ele às vezes preenche o mínimo de notas exigido repetindo o mesmo grau
+    // (ou alternando só 2) — uma cifra "achatada", sem melodia nenhuma. Isso
+    // é pior que um erro claro, então barramos aqui.
+    const distinctDegrees = new Set(object.notes.map((n) => n.degree)).size;
+    if (distinctDegrees < 3) {
+      return NextResponse.json(
+        {
+          error:
+            "Não conheço essa música o suficiente pra gerar uma cifra fiel de memória. Tente importar o áudio (botão \"Importar áudio\") ou um arquivo MIDI dela.",
+        },
+        { status: 422 },
+      );
+    }
+
     const positions = degreesToPositions(
       tineCount,
       object.notes.map((n) => n.degree),
