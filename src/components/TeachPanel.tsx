@@ -13,6 +13,7 @@ import { playKalimbaTone, unlockAudio } from "@/lib/audio";
 
 interface TeachPanelProps {
   song: Song;
+  rootMidi?: number;
   onHighlight: (position: number | null) => void;
 }
 
@@ -24,14 +25,14 @@ export interface TeachPanelHandle {
 type Mode = "ouvir" | "praticar";
 
 export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
-  function TeachPanel({ song, onHighlight }, ref) {
+  function TeachPanel({ song, rootMidi = 60, onHighlight }, ref) {
     const [mode, setMode] = useState<Mode>("ouvir");
     const [isPlaying, setIsPlaying] = useState(false);
     const [index, setIndex] = useState(0);
     const [tempoMultiplier, setTempoMultiplier] = useState(1);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const tines = buildTines(song.tineCount);
+    const tines = buildTines(song.tineCount, rootMidi);
     const total = song.notes.length;
     const finished = index >= total;
 

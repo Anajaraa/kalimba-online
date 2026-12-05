@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Kalimba } from "@/components/Kalimba";
+import { Kalimba, type LabelType } from "@/components/Kalimba";
 import { TeachPanel, type TeachPanelHandle } from "@/components/TeachPanel";
 import { BUILTIN_SONGS } from "@/lib/songs";
 import { parseMidiToSong } from "@/lib/midi-import";
@@ -15,7 +15,8 @@ import {
 } from "@/lib/recordings";
 import { renderSongToMp3 } from "@/lib/export-audio";
 import { recordSongToVideo } from "@/lib/export-video";
-import type { TineCount } from "@/lib/kalimba-theory";
+import { setSoundfont, type SoundfontId } from "@/lib/audio";
+import { noteNameForMidi, type Arrangement, type TineCount } from "@/lib/kalimba-theory";
 import type { Song } from "@/lib/types";
 
 function slugify(title: string): string {
@@ -43,11 +44,39 @@ function formatSeconds(totalSeconds: number): string {
 
 const TINE_OPTIONS: TineCount[] = [8, 17, 21];
 
+const ARRANGEMENT_OPTIONS: { id: Arrangement; label: string }[] = [
+  { id: "alternating", label: "Alternado" },
+  { id: "ascending", label: "Ascendente" },
+  { id: "descending", label: "Descendente" },
+];
+
+const LABEL_TYPE_OPTIONS: { id: LabelType; label: string }[] = [
+  { id: "number", label: "Número" },
+  { id: "letter", label: "Letra" },
+];
+
+const SOUNDFONT_OPTIONS: { id: SoundfontId; label: string }[] = [
+  { id: "kalimba", label: "Kalimba (GM)" },
+  { id: "keylimba", label: "Keylimba" },
+];
+
+// Notas-base disponíveis pra afinação, de Dó3 a Dó5.
+const BASE_NOTE_OPTIONS = Array.from({ length: 25 }, (_, i) => 48 + i);
+
 export default function Home() {
   const [tineCount, setTineCount] = useState<TineCount>(17);
   const [song, setSong] = useState<Song | null>(null);
   const [activePosition, setActivePosition] = useState<number | null>(null);
   const teachPanelRef = useRef<TeachPanelHandle>(null);
+
+  const [rootMidi, setRootMidi] = useState(60);
+  const [arrangement, setArrangement] = useState<Arrangement>("alternating");
+  const [labelType, setLabelType] = useState<LabelType>("number");
+  const [soundfontId, setSoundfontId] = useState<SoundfontId>("kalimba");
+
+  useEffect(() => {
+    setSoundfont(soundfontId);
+  }, [soundfontId]);
 
   const [songQuery, setSongQuery] = useState("");
   const [loading, setLoading] = useState(false);
@@ -121,7 +150,7 @@ export default function Home() {
     setExportError(null);
     setExportingAudio(true);
     try {
-      const blob = await renderSongToMp3(song);
+      const blob = await renderSongToMp3(song, rootMidi, soundfontId);
       downloadBlob(blob, `${slugify(song.title)}.mp3`);
     } catch {
       setExportError("Não consegui gerar o MP3. Tente de novo.");
@@ -136,7 +165,12 @@ export default function Home() {
     setExportingVideo(true);
     setVideoProgress(0);
     try {
-      const { blob, extension } = await recordSongToVideo(song, setVideoProgress);
+      const { blob, extension } = await recordSongToVideo(
+        song,
+        setVideoProgress,
+        rootMidi,
+        soundfontId,
+      );
       downloadBlob(blob, `${slugify(song.title)}.${extension}`);
     } catch {
       setExportError("Não consegui gravar o vídeo. Tente de novo.");
@@ -224,6 +258,9 @@ export default function Home() {
         <div className="mt-8 w-full max-w-xl">
           <Kalimba
             tineCount={tineCount}
+            rootMidi={rootMidi}
+            arrangement={arrangement}
+            labelType={labelType}
             activePosition={activePosition}
             onPlayNote={handlePlayNote}
           />
@@ -249,6 +286,65 @@ export default function Home() {
               {n} palhetas
             </button>
           ))}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-neutral-500">
+          <label className="flex items-center gap-1.5">
+            Som
+            <select
+              value={soundfontId}
+              onChange={(e) => setSoundfontId(e.target.value as SoundfontId)}
+              className="rounded-full border border-rose-200 bg-white/80 px-2 py-1 text-xs"
+            >
+              {SOUNDFONT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5">
+            Teclado
+            <select
+              value={arrangement}
+              onChange={(e) => setArrangement(e.target.value as Arrangement)}
+              className="rounded-full border border-rose-200 bg-white/80 px-2 py-1 text-xs"
+            >
+              {ARRANGEMENT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5">
+            Afinação
+            <select
+              value={rootMidi}
+              onChange={(e) => setRootMidi(Number(e.target.value))}
+              className="rounded-full border border-rose-200 bg-white/80 px-2 py-1 text-xs"
+            >
+              {BASE_NOTE_OPTIONS.map((midi) => (
+                <option key={midi} value={midi}>
+                  {noteNameForMidi(midi)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5">
+            Rótulo
+            <select
+              value={labelType}
+              onChange={(e) => setLabelType(e.target.value as LabelType)}
+              className="rounded-full border border-rose-200 bg-white/80 px-2 py-1 text-xs"
+            >
+              {LABEL_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="mt-4 flex flex-col items-center gap-2">
@@ -363,6 +459,7 @@ export default function Home() {
               key={`${song.title}-${song.bpm}-${song.notes.length}`}
               ref={teachPanelRef}
               song={song}
+              rootMidi={rootMidi}
               onHighlight={setActivePosition}
             />
             {song.source === "recording" && (

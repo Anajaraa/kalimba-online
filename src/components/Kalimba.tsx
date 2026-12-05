@@ -4,13 +4,19 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   buildKeyMap,
   buildTines,
-  keyForPosition,
+  orderTinesForArrangement,
+  type Arrangement,
   type TineCount,
 } from "@/lib/kalimba-theory";
 import { playKalimbaTone, unlockAudio } from "@/lib/audio";
 
+export type LabelType = "number" | "letter";
+
 interface KalimbaProps {
   tineCount: TineCount;
+  rootMidi?: number;
+  arrangement?: Arrangement;
+  labelType?: LabelType;
   activePosition?: number | null;
   onPlayNote?: (position: number) => void;
 }
@@ -32,9 +38,20 @@ function splitNoteName(noteName: string): { solfege: string; octave: string } {
   return { solfege, octave };
 }
 
-export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps) {
+export function Kalimba({
+  tineCount,
+  rootMidi = 60,
+  arrangement = "alternating",
+  labelType = "number",
+  activePosition,
+  onPlayNote,
+}: KalimbaProps) {
   const id = useId().replace(/:/g, "");
-  const tines = useMemo(() => buildTines(tineCount), [tineCount]);
+  const tines = useMemo(() => buildTines(tineCount, rootMidi), [tineCount, rootMidi]);
+  const orderedTines = useMemo(
+    () => orderTinesForArrangement(tines, arrangement),
+    [tines, arrangement],
+  );
   const keyMap = useMemo(() => buildKeyMap(tineCount), [tineCount]);
   const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
   const [hits, setHits] = useState<Record<number, number>>({});
@@ -133,7 +150,7 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
 
       <div className="star-tines">
         <div className="tine-row">
-          {tines.map((tine) => {
+          {orderedTines.map((tine) => {
             const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 58;
             const { solfege, octave } = splitNoteName(tine.noteName);
             const nonce = hits[tine.position] ?? 0;
@@ -157,7 +174,7 @@ export function Kalimba({ tineCount, activePosition, onPlayNote }: KalimbaProps)
                   className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""}`}
                 />
                 <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
-                  {keyForPosition(tineCount, tine.position)}
+                  {labelType === "number" ? tine.position : solfege}
                 </span>
                 <span className="tine-note pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
                   <span>{solfege}</span>

@@ -5,6 +5,15 @@
 
 export type TineCount = 8 | 17 | 21;
 
+/**
+ * Ordem visual das palhetas na tela — não muda a posição/cifra de nenhuma
+ * nota, só a ordem em que os botões aparecem da esquerda pra direita.
+ * "alternating" é o formato clássico em V (padrão); "ascending"/"descending"
+ * mostram as palhetas ordenadas por altura (grave -> agudo ou o inverso),
+ * útil pra quem prefere ler a melodia em ordem ao tocar.
+ */
+export type Arrangement = "alternating" | "ascending" | "descending";
+
 export interface Tine {
   position: number; // 1..N, esquerda -> direita
   midi: number;
@@ -96,6 +105,18 @@ export function buildTines(tineCount: TineCount, rootMidi = 60): Tine[] {
   }
 
   return tinesByPhysical;
+}
+
+/** Reordena as palhetas pra exibição, conforme o arranjo de teclado escolhido. */
+export function orderTinesForArrangement(tines: Tine[], arrangement: Arrangement): Tine[] {
+  if (arrangement === "ascending") return [...tines].sort((a, b) => a.midi - b.midi);
+  if (arrangement === "descending") return [...tines].sort((a, b) => b.midi - a.midi);
+  return tines;
+}
+
+export function noteNameForMidi(midi: number): string {
+  const { label, octave } = midiToNoteName(midi);
+  return `${label}${octave}`;
 }
 
 // Teclas do teclado físico atribuídas da esquerda para a direita.

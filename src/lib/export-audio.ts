@@ -2,7 +2,7 @@
 // no próprio navegador, sem precisar de servidor.
 
 import { Mp3Encoder } from "@breezystack/lamejs";
-import { scheduleKalimbaTone } from "./audio";
+import { loadInstrument, type SoundfontId } from "./audio";
 import { songTimeline } from "./song-timeline";
 import type { Song } from "./types";
 
@@ -19,12 +19,17 @@ function floatTo16BitPCM(input: Float32Array): Int16Array {
   return output;
 }
 
-export async function renderSongToMp3(song: Song): Promise<Blob> {
-  const { notes, durationSec } = songTimeline(song);
+export async function renderSongToMp3(
+  song: Song,
+  rootMidi = 60,
+  soundfont?: SoundfontId,
+): Promise<Blob> {
+  const { notes, durationSec } = songTimeline(song, rootMidi);
 
   const ctx = new OfflineAudioContext(1, Math.ceil(durationSec * SAMPLE_RATE), SAMPLE_RATE);
+  const play = await loadInstrument(ctx, ctx.destination, soundfont);
   for (const note of notes) {
-    scheduleKalimbaTone(ctx, ctx.destination, note.freq, note.startSec);
+    play(note.freq, note.startSec);
   }
   const buffer = await ctx.startRendering();
   const pcm = floatTo16BitPCM(buffer.getChannelData(0));

@@ -3,7 +3,7 @@
 // tempo real via MediaRecorder. Usa MP4 quando o navegador suporta
 // gravar nesse contêiner; cai para WebM nos demais (Firefox, por ex).
 
-import { scheduleKalimbaTone } from "./audio";
+import { loadInstrument, type SoundfontId } from "./audio";
 import { buildTines } from "./kalimba-theory";
 import { songTimeline } from "./song-timeline";
 import type { Song } from "./types";
@@ -37,14 +37,16 @@ export interface VideoExportResult {
 export async function recordSongToVideo(
   song: Song,
   onProgress?: (fraction: number) => void,
+  rootMidi = 60,
+  soundfont?: SoundfontId,
 ): Promise<VideoExportResult> {
   if (typeof MediaRecorder === "undefined") {
     throw new Error("Este navegador não sabe gravar vídeo.");
   }
 
   const { mimeType, extension } = pickMimeType();
-  const tines = buildTines(song.tineCount);
-  const { notes: timeline, durationSec } = songTimeline(song);
+  const tines = buildTines(song.tineCount, rootMidi);
+  const { notes: timeline, durationSec } = songTimeline(song, rootMidi);
 
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
@@ -58,8 +60,9 @@ export async function recordSongToVideo(
   const audioCtx = new Ctor();
   const dest = audioCtx.createMediaStreamDestination();
   const startAt = audioCtx.currentTime + 0.15;
+  const play = await loadInstrument(audioCtx, dest, soundfont);
   for (const note of timeline) {
-    scheduleKalimbaTone(audioCtx, dest, note.freq, startAt + note.startSec);
+    play(note.freq, startAt + note.startSec);
   }
 
   const videoStream = canvas.captureStream(FPS);
@@ -102,7 +105,14 @@ export async function recordSongToVideo(
       const next = timeline[i + 1];
       return elapsedSec >= note.startSec && (!next || elapsedSec < next.startSec);
     });
-    const activeFreq = activeIndex >= 0 ? timeline[activeIndex].freq : null;
+    const activeNote = activeIndex >= 0 ? timeline[activeIndex] : null;
+    const activeFreq = activeNote?.freq ?? null;
+
+    if (activeNote) {
+      g!.fillStyle = "#e11d48";
+      g!.font = "bold 120px sans-serif";
+      g!.fillText(String(activeNote.position), WIDTH / 2, 230);
+    }
 
     const barY = HEIGHT - 170;
     const barHeight = 110;
