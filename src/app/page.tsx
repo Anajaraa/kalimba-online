@@ -67,6 +67,11 @@ export default function Home() {
   const [tineCount, setTineCount] = useState<TineCount>(17);
   const [song, setSong] = useState<Song | null>(null);
   const [activePosition, setActivePosition] = useState<number | null>(null);
+  const [highlightSeq, setHighlightSeq] = useState(0);
+  const handleHighlight = useCallback((position: number | null) => {
+    setActivePosition(position);
+    setHighlightSeq((s) => s + 1);
+  }, []);
   const teachPanelRef = useRef<TeachPanelHandle>(null);
 
   const [rootMidi, setRootMidi] = useState(60);
@@ -262,6 +267,7 @@ export default function Home() {
             arrangement={arrangement}
             labelType={labelType}
             activePosition={activePosition}
+            highlightSeq={highlightSeq}
             onPlayNote={handlePlayNote}
           />
           <p className="mt-2 text-center text-xs text-neutral-400">
@@ -460,7 +466,7 @@ export default function Home() {
               ref={teachPanelRef}
               song={song}
               rootMidi={rootMidi}
-              onHighlight={setActivePosition}
+              onHighlight={handleHighlight}
             />
             {song.source === "recording" && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

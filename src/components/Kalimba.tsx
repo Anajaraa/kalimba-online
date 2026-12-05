@@ -18,6 +18,8 @@ interface KalimbaProps {
   arrangement?: Arrangement;
   labelType?: LabelType;
   activePosition?: number | null;
+  /** Incrementa a cada novo destaque externo, mesmo repetindo a mesma cifra em seguida. */
+  highlightSeq?: number;
   onPlayNote?: (position: number) => void;
 }
 
@@ -44,6 +46,7 @@ export function Kalimba({
   arrangement = "alternating",
   labelType = "number",
   activePosition,
+  highlightSeq,
   onPlayNote,
 }: KalimbaProps) {
   const id = useId().replace(/:/g, "");
@@ -56,6 +59,7 @@ export function Kalimba({
   const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
   const [hits, setHits] = useState<Record<number, number>>({});
   const [prevActivePosition, setPrevActivePosition] = useState(activePosition);
+  const [prevHighlightSeq, setPrevHighlightSeq] = useState(highlightSeq);
 
   const bump = useCallback((position: number) => {
     setHits((h) => ({ ...h, [position]: (h[position] ?? 0) + 1 }));
@@ -63,9 +67,12 @@ export function Kalimba({
 
   // Marca a palheta destacada pela cifra como "tocada" ajustando o estado
   // durante a renderizacao (em vez de um efeito), evitando o cascading
-  // render de chamar setState dentro de um useEffect.
-  if (activePosition !== prevActivePosition) {
+  // render de chamar setState dentro de um useEffect. Também reage a
+  // highlightSeq (não só ao valor de activePosition) pra animar de novo
+  // quando a mesma cifra se repete em seguida.
+  if (activePosition !== prevActivePosition || highlightSeq !== prevHighlightSeq) {
     setPrevActivePosition(activePosition);
+    setPrevHighlightSeq(highlightSeq);
     if (activePosition != null) {
       setHits((h) => ({ ...h, [activePosition]: (h[activePosition] ?? 0) + 1 }));
     }
