@@ -7,7 +7,7 @@ export interface SongNote {
   beats: number;
 }
 
-export type SongSource = "catalog" | "midi" | "ai" | "recording";
+export type SongSource = "catalog" | "midi" | "ai" | "recording" | "preview";
 export type SongAccuracy = "original" | "transposed" | "approximate";
 
 export interface Song {

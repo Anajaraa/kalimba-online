@@ -85,6 +85,8 @@ export default function Home() {
 
   const [songQuery, setSongQuery] = useState("");
   const [loading, setLoading] = useState(false);
+  const [generateStage, setGenerateStage] = useState<string | null>(null);
+  const [noPreviewFound, setNoPreviewFound] = useState<{ title: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importingMidi, setImportingMidi] = useState(false);
   const midiInputRef = useRef<HTMLInputElement>(null);
@@ -206,22 +208,53 @@ export default function Home() {
     setTineCount(s.tineCount);
   }
 
-  async function handleGenerate(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleGenerate(e?: React.FormEvent, forceAi = false) {
+    e?.preventDefault();
     if (!songQuery.trim() || loading) return;
     setLoading(true);
+    setGenerateStage(
+      forceAi ? "Compondo uma versão aproximada por IA..." : "Buscando uma prévia de áudio...",
+    );
     setError(null);
+    setNoPreviewFound(null);
     try {
       const res = await fetch("/api/cifra", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ songName: songQuery.trim(), tineCount }),
+        body: JSON.stringify({ songName: songQuery.trim(), tineCount, forceAi }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Não foi possível gerar a cifra.");
         return;
       }
+
+      if (data.source === "none") {
+        setNoPreviewFound({ title: data.title ?? songQuery.trim() });
+        return;
+      }
+
+      if (data.source === "preview" && typeof data.previewUrl === "string") {
+        setGenerateStage("Achei uma prévia de áudio! Transcrevendo a melodia...");
+        const { audioFileToMidi } = await import("@/lib/audio-to-midi");
+        const audioRes = await fetch(data.previewUrl);
+        if (!audioRes.ok) {
+          setError("Achei a música, mas não consegui baixar a prévia de áudio. Tente de novo.");
+          return;
+        }
+        const blob = await audioRes.blob();
+        const midiBuffer = await audioFileToMidi(blob);
+        const parsed = parseMidiToSong(midiBuffer, data.tineCount ?? tineCount, data.title);
+        parsed.title = data.title;
+        parsed.artist = data.artist ?? undefined;
+        parsed.source = "preview";
+        parsed.accuracy = "approximate";
+        parsed.aviso =
+          "Transcrito automaticamente de uma prévia de 30s (Basic Pitch) — pode não cobrir a música inteira, geralmente é o trecho mais reconhecível (refrão/gancho).";
+        setSong(parsed);
+        return;
+      }
+
       setSong({
         title: data.title,
         artist: data.artist,
@@ -232,10 +265,11 @@ export default function Home() {
         accuracy: data.accuracy,
         aviso: data.aviso,
       });
-    } catch {
-      setError("Erro de conexão. Tente novamente.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro de conexão. Tente novamente.");
     } finally {
       setLoading(false);
+      setGenerateStage(null);
     }
   }
 
@@ -447,13 +481,28 @@ export default function Home() {
         </form>
         {loading && (
           <p className="mt-2 text-center text-xs text-rose-400">
-            Compondo sua cifra nota a nota... isso pode levar até 1 minuto ♪
+            {generateStage ?? "Compondo sua cifra nota a nota... isso pode levar até 1 minuto ♪"}
           </p>
         )}
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
+        {noPreviewFound && (
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <p className="text-center text-xs text-neutral-500">
+              Não achei uma prévia de áudio real pra &quot;{noPreviewFound.title}&quot;.
+            </p>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleGenerate(undefined, true)}
+              className="rounded-full border border-rose-200 bg-white/80 px-4 py-1.5 text-sm text-rose-500 shadow-sm hover:bg-rose-50 disabled:opacity-60"
+            >
+              Gerar versão aproximada por IA (até 1 min)
+            </button>
+          </div>
+        )}
         <p className="mt-1 max-w-md text-center text-[11px] text-neutral-400">
-          A cifra é gerada por IA a partir do nome da música (ou de um link do Spotify/YouTube) —
-          é uma aproximação, não uma transcrição oficial.
+          Primeiro tentamos achar uma prévia de áudio real pra transcrever a melodia fiel; se não
+          encontrar, você pode pedir uma versão aproximada composta por IA.
         </p>
 
         <div className="mt-4 flex flex-col items-center gap-1">

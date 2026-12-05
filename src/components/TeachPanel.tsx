@@ -97,11 +97,13 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
               <p className="mt-1 text-[10px] text-neutral-400">
                 {song.source === "midi"
                   ? "Importada de MIDI"
-                  : song.source === "catalog"
-                    ? "Melodia do catálogo"
-                    : song.source === "recording"
-                      ? "Gravação sua"
-                      : "Gerada por IA"}
+                  : song.source === "preview"
+                    ? "Prévia de áudio, transcrita automaticamente"
+                    : song.source === "catalog"
+                      ? "Melodia do catálogo"
+                      : song.source === "recording"
+                        ? "Gravação sua"
+                        : "Gerada por IA"}
                 {song.accuracy === "transposed" && " · transposta"}
                 {song.accuracy === "approximate" && " · aproximada"}
               </p>

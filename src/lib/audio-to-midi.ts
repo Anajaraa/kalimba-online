@@ -11,7 +11,26 @@ import {
   addPitchBendsToNoteEvents,
   noteFramesToTime,
   outputToNotesPoly,
+  type NoteEventTime,
 } from "@spotify/basic-pitch";
+
+// Sem separar voz/instrumentos (isso seria um modelo tipo Demucs, bem mais
+// pesado), o Basic Pitch transcreve TUDO que soa na mixagem — baixo, outros
+// instrumentos, vazamento de grave — então o alcance bruto das notas detectadas
+// costuma ser maior que a melodia principal de verdade. Descartamos as notas
+// muito distantes da mediana (fora de ~2 oitavas e meia) antes de montar o
+// MIDI, pra manter só a vizinhança onde a melodia principal provavelmente está.
+const MAX_SEMITONES_FROM_MEDIAN = 15;
+
+function keepMelodyRegister(notes: NoteEventTime[]): NoteEventTime[] {
+  if (notes.length === 0) return notes;
+  const sortedPitches = [...notes].map((n) => n.pitchMidi).sort((a, b) => a - b);
+  const median = sortedPitches[Math.floor(sortedPitches.length / 2)];
+  const filtered = notes.filter(
+    (n) => Math.abs(n.pitchMidi - median) <= MAX_SEMITONES_FROM_MEDIAN,
+  );
+  return filtered.length > 0 ? filtered : notes;
+}
 
 const MODEL_URL = "/basic-pitch-model/model.json";
 const TARGET_SAMPLE_RATE = 22050;
@@ -24,7 +43,7 @@ function getBasicPitch(): BasicPitch {
 }
 
 /** Decodifica o arquivo e reamostra pra mono/22050Hz, formato exigido pelo modelo. */
-async function decodeToMono22050(file: File): Promise<Float32Array> {
+async function decodeToMono22050(file: Blob): Promise<Float32Array> {
   const arrayBuffer = await file.arrayBuffer();
   const Ctor =
     window.AudioContext ||
@@ -56,7 +75,7 @@ async function decodeToMono22050(file: File): Promise<Float32Array> {
  * segundos; onProgress reporta 0..1.
  */
 export async function audioFileToMidi(
-  file: File,
+  file: Blob,
   onProgress?: (fraction: number) => void,
 ): Promise<ArrayBuffer> {
   const mono = await decodeToMono22050(file);
@@ -81,11 +100,13 @@ export async function audioFileToMidi(
 
   const rawNotes = outputToNotesPoly(frames, onsets);
   const notesWithBends = addPitchBendsToNoteEvents(contours, rawNotes);
-  const timedNotes = noteFramesToTime(notesWithBends);
+  const timedNotesRaw = noteFramesToTime(notesWithBends);
 
-  if (timedNotes.length === 0) {
+  if (timedNotesRaw.length === 0) {
     throw new Error("Não consegui identificar nenhuma nota nesse áudio.");
   }
+
+  const timedNotes = keepMelodyRegister(timedNotesRaw);
 
   const midi = new Midi();
   const track = midi.addTrack();

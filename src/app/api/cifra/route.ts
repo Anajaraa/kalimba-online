@@ -2,6 +2,7 @@ import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { degreesToPositions, type TineCount } from "@/lib/kalimba-theory";
+import { findItunesPreview } from "@/lib/itunes-preview";
 
 export const maxDuration = 300;
 
@@ -59,6 +60,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Informe o nome de uma música." }, { status: 400 });
   }
 
+  const forceAi = body?.forceAi === true;
+
   let songName = input;
   if (isUrl(input)) {
     const resolved = await resolveUrlToQuery(input);
@@ -72,6 +75,26 @@ export async function POST(req: Request) {
       );
     }
     songName = resolved;
+  }
+
+  // Antes de recorrer à "memória" da IA, tenta achar uma prévia de 30s de
+  // áudio de verdade (Apple/iTunes) — se existir, a melodia vem de
+  // transcrição real (no navegador do cliente), não de um palpite do modelo.
+  // Só pula essa busca quando o usuário já pediu explicitamente a versão
+  // aproximada por IA (forceAi), depois de ver que não achamos prévia.
+  if (!forceAi) {
+    const preview = await findItunesPreview(songName).catch(() => null);
+    if (preview) {
+      return NextResponse.json({
+        source: "preview",
+        title: preview.title,
+        artist: preview.artist,
+        previewUrl: preview.previewUrl,
+        tineCount,
+      });
+    }
+
+    return NextResponse.json({ source: "none", title: songName, tineCount });
   }
 
   const schema = z.object({
