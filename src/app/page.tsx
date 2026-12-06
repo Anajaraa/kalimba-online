@@ -243,8 +243,9 @@ export default function Home() {
           return;
         }
         const blob = await audioRes.blob();
-        const midiBuffer = await audioFileToMidi(blob);
-        const parsed = parseMidiToSong(midiBuffer, data.tineCount ?? tineCount, data.title);
+        const previewTineCount = data.tineCount ?? tineCount;
+        const midiBuffer = await audioFileToMidi(blob, previewTineCount);
+        const parsed = parseMidiToSong(midiBuffer, previewTineCount, data.title);
         parsed.title = data.title;
         parsed.artist = data.artist ?? undefined;
         parsed.source = "preview";
@@ -294,7 +295,7 @@ export default function Home() {
     setError(null);
     try {
       const { audioFileToMidi } = await import("@/lib/audio-to-midi");
-      const midiBuffer = await audioFileToMidi(file, setAudioImportProgress);
+      const midiBuffer = await audioFileToMidi(file, tineCount, setAudioImportProgress);
       const parsed = parseMidiToSong(midiBuffer, tineCount, file.name);
       parsed.source = "midi";
       parsed.accuracy = "approximate";
