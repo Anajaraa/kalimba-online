@@ -1,6 +1,8 @@
 import { Midi } from "@tonejs/midi";
 import {
   degreesToPositions,
+  highestDegree,
+  lowestDegree,
   MAJOR_SCALE_STEPS,
   nearestDegreeForSemitone,
   type TineCount,
@@ -16,22 +18,37 @@ const MAJOR_KEY_PROFILE = [
   6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
 ];
 
-function detectTransposeToC(pitchClassCounts: number[]): number {
-  let bestScore = -Infinity;
-  let bestRoot = 0;
+/**
+ * Acha a transposição (em semitons) que encaixa a melodia nas 7 notas da
+ * kalimba (Dó maior). O critério principal é deixar o MÍNIMO de notas fora
+ * da escala (cada uma vira uma aproximação audível), ponderado pela duração;
+ * o perfil de Krumhansl-Schmuckler só desempata — sozinho ele às vezes
+ * prefere o tom da nota mais frequente (ex: uma melodia em Dó centrada no
+ * Sol vira "Sol maior" e ganha um sustenido que não existe na original).
+ */
+function detectTransposeToC(pitchClassWeights: number[]): number {
+  const total = pitchClassWeights.reduce((a, b) => a + b, 0) || 1;
+  let best = { shift: 0, outside: Infinity, profile: -Infinity };
   for (let root = 0; root < 12; root++) {
-    let score = 0;
+    const shift = ((-root + 6 + 12) % 12) - 6; // menor deslocamento absoluto
+    let outside = 0;
+    let profile = 0;
     for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
+      const w = pitchClassWeights[pitchClass];
       const degreeFromRoot = (pitchClass - root + 12) % 12;
-      score += MAJOR_KEY_PROFILE[degreeFromRoot] * pitchClassCounts[pitchClass];
+      if (!MAJOR_SCALE_STEPS.includes(degreeFromRoot)) outside += w;
+      profile += MAJOR_KEY_PROFILE[degreeFromRoot] * w;
     }
-    if (score > bestScore) {
-      bestScore = score;
-      bestRoot = root;
-    }
+    // diferença de fora-da-escala abaixo de 1% do total conta como empate
+    const outsideRatio = Math.round((outside / total) * 100);
+    const bestRatio = Math.round((best.outside / total) * 100);
+    const better =
+      outsideRatio < bestRatio ||
+      (outsideRatio === bestRatio && profile > best.profile + 1e-9) ||
+      (outsideRatio === bestRatio && Math.abs(profile - best.profile) <= 1e-9 && Math.abs(shift) < Math.abs(best.shift));
+    if (better) best = { shift, outside, profile };
   }
-  // normaliza pro menor deslocamento absoluto (ex: -3 em vez de +9)
-  return ((-bestRoot + 6 + 12) % 12) - 6;
+  return best.shift;
 }
 
 interface FlatNote {
@@ -72,23 +89,25 @@ function isExactDiatonic(semitoneFromRoot: number): boolean {
 }
 
 /**
- * Desloca a melodia inteira em oitavas pra caber no alcance 0..tineCount-1,
+ * Desloca a melodia inteira em oitavas pra caber no alcance da kalimba,
  * mantendo o contorno (intervalos) intacto, centralizada o mais perto
  * possível do meio do instrumento. Lança erro se a extensão da melodia
  * (distância entre a nota mais grave e a mais aguda) for maior que o
  * alcance disponível mesmo na melhor oitava possível.
  */
 function centerDegreesInRange(degrees: number[], tineCount: TineCount): number[] {
+  const low = lowestDegree(tineCount);
+  const high = highestDegree(tineCount);
   const minDegree = Math.min(...degrees);
   const maxDegree = Math.max(...degrees);
-  const minShift = Math.ceil(-minDegree / 7);
-  const maxShift = Math.floor((tineCount - 1 - maxDegree) / 7);
+  const minShift = Math.ceil((low - minDegree) / 7);
+  const maxShift = Math.floor((high - maxDegree) / 7);
   if (minShift > maxShift) {
     throw new Error(
       `A extensão dessa melodia é maior que o alcance de uma kalimba de ${tineCount} palhetas, mesmo trocando de oitava. Tente uma kalimba com mais palhetas ou uma versão mais curta do arquivo.`,
     );
   }
-  const idealShift = Math.round(((tineCount - 1) / 2 - (minDegree + maxDegree) / 2) / 7);
+  const idealShift = Math.round(((low + high) / 2 - (minDegree + maxDegree) / 2) / 7);
   const octaveShift = Math.max(minShift, Math.min(maxShift, idealShift));
   return octaveShift === 0 ? degrees : degrees.map((d) => d + octaveShift * 7);
 }
@@ -126,7 +145,9 @@ export function parseMidiToSong(
   }
 
   const pitchClassCounts = new Array(12).fill(0);
-  for (const n of rawNotes) pitchClassCounts[((n.midi % 12) + 12) % 12] += 1;
+  for (const n of rawNotes) {
+    pitchClassCounts[((n.midi % 12) + 12) % 12] += Math.max(0.05, Math.min(n.duration, 2));
+  }
   const transpose = detectTransposeToC(pitchClassCounts);
 
   const bpmRaw = midi.header.tempos[0]?.bpm ?? 120;

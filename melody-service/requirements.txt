@@ -1,0 +1,12 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1
+torchaudio==2.5.1
+demucs==4.0.1
+torchcrepe==0.0.23
+librosa==0.10.2.post1
+numpy<2
+soundfile==0.12.1
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.20
+httpx==0.28.1

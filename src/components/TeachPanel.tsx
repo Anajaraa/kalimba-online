@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import type { Song } from "@/lib/types";
-import { buildTines } from "@/lib/kalimba-theory";
+import { buildTines, letterNameForMidi } from "@/lib/kalimba-theory";
+import { NumberedNote } from "./NumberedNote";
 import { playKalimbaTone, unlockAudio } from "@/lib/audio";
 
 interface TeachPanelProps {
@@ -31,6 +32,7 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
     const [index, setIndex] = useState(0);
     const [tempoMultiplier, setTempoMultiplier] = useState(1);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const tabsRef = useRef<HTMLDivElement>(null);
 
     const tines = buildTines(song.tineCount, rootMidi);
     const total = song.notes.length;
@@ -82,13 +84,31 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mode, index]);
 
+    // Mantém a nota atual da cifra visível, rolando só a caixa da cifra
+    // (não a página inteira).
+    useEffect(() => {
+      const box = tabsRef.current;
+      const chip = box?.querySelector<HTMLElement>(`[data-tab-index="${index}"]`);
+      if (!box || !chip) return;
+      const top = chip.offsetTop - box.offsetTop;
+      if (top < box.scrollTop || top + chip.offsetHeight > box.scrollTop + box.clientHeight) {
+        box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3), behavior: "smooth" });
+      }
+    }, [index]);
+
+    function jumpTo(i: number) {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      setIndex(i);
+      if (mode === "ouvir") onHighlight(song.notes[i]?.position ?? null);
+    }
+
     function switchMode(next: Mode) {
       reset();
       setMode(next);
     }
 
     return (
-      <div className="w-full rounded-2xl bg-white/70 p-4 shadow-sm">
+      <div className="wood-panel w-full rounded-2xl p-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <p className="font-serif text-lg text-neutral-800">{song.title}</p>
@@ -134,6 +154,43 @@ export const TeachPanel = forwardRef<TeachPanelHandle, TeachPanelProps>(
             ⚠ {song.aviso}
           </p>
         )}
+
+        <div
+          ref={tabsRef}
+          className="mb-3 max-h-40 overflow-y-auto rounded-xl bg-rose-50/60 p-2"
+          aria-label="Cifra da música"
+        >
+          <div className="flex flex-wrap items-end gap-1">
+            {song.notes.map((note, i) => {
+              const tine = tines.find((t) => t.position === note.position);
+              if (!tine) return null;
+              const isCurrent = i === index && !finished;
+              const isDone = i < index;
+              const phraseBreak = note.beats >= 1.5;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  data-tab-index={i}
+                  onClick={() => jumpTo(i)}
+                  title={`${letterNameForMidi(tine.midi)} · ${note.beats} tempo${note.beats === 1 ? "" : "s"}`}
+                  className={`flex min-w-7 flex-col items-center rounded-md px-1 pb-0.5 pt-1 text-base transition ${
+                    isCurrent
+                      ? "scale-110 bg-rose-300 text-white shadow"
+                      : isDone
+                        ? "text-neutral-400"
+                        : "text-neutral-700 hover:bg-rose-100"
+                  } ${phraseBreak ? "mr-3" : ""}`}
+                >
+                  <NumberedNote degree={tine.degree} />
+                  <span className={`text-[8px] ${isCurrent ? "text-white/90" : "text-neutral-400"}`}>
+                    {letterNameForMidi(tine.midi)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-rose-100">
           <div

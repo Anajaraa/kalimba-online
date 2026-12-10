@@ -51,8 +51,9 @@ const ARRANGEMENT_OPTIONS: { id: Arrangement; label: string }[] = [
 ];
 
 const LABEL_TYPE_OPTIONS: { id: LabelType; label: string }[] = [
-  { id: "number", label: "Número" },
-  { id: "letter", label: "Letra" },
+  { id: "numbered", label: "Cifra (1 2 3)" },
+  { id: "letter", label: "Letra (C D E)" },
+  { id: "solfege", label: "Solfejo (Dó Ré Mi)" },
 ];
 
 const SOUNDFONT_OPTIONS: { id: SoundfontId; label: string }[] = [
@@ -76,7 +77,7 @@ export default function Home() {
 
   const [rootMidi, setRootMidi] = useState(60);
   const [arrangement, setArrangement] = useState<Arrangement>("alternating");
-  const [labelType, setLabelType] = useState<LabelType>("number");
+  const [labelType, setLabelType] = useState<LabelType>("numbered");
   const [soundfontId, setSoundfontId] = useState<SoundfontId>("kalimba");
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export default function Home() {
   const midiInputRef = useRef<HTMLInputElement>(null);
   const [importingAudio, setImportingAudio] = useState(false);
   const [audioImportProgress, setAudioImportProgress] = useState(0);
+  const [audioImportStage, setAudioImportStage] = useState<string | null>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
   const [recordings, setRecordings] = useState<Song[]>([]);
@@ -208,6 +210,39 @@ export default function Home() {
     setTineCount(s.tineCount);
   }
 
+  /**
+   * Transcreve a prévia do iTunes: primeiro no serviço de backend (separa a
+   * voz com Demucs + CREPE); se ele não estiver configurado ou estiver fora
+   * do ar, cai pro Basic Pitch no navegador, como antes.
+   */
+  async function transcribePreview(
+    previewUrl: string,
+    title: string,
+    count: TineCount,
+  ): Promise<Song | null> {
+    const service = await import("@/lib/melody-service");
+    if (service.melodyServiceConfigured()) {
+      try {
+        return await service.extractMelodyFromUrl(previewUrl, title, count, ({ stage, fraction }) =>
+          setGenerateStage(`${stage}... ${Math.round(fraction * 100)}%`),
+        );
+      } catch (err) {
+        if (err instanceof service.MelodyAudioError) throw err;
+        console.warn("Serviço de melodia indisponível, usando o navegador.", err);
+      }
+    }
+
+    setGenerateStage("Transcrevendo a melodia no seu navegador...");
+    const { audioFileToMidi } = await import("@/lib/audio-to-midi");
+    const audioRes = await fetch(previewUrl);
+    if (!audioRes.ok) {
+      setError("Achei a música, mas não consegui baixar a prévia de áudio. Tente de novo.");
+      return null;
+    }
+    const midiBuffer = await audioFileToMidi(await audioRes.blob(), count);
+    return parseMidiToSong(midiBuffer, count, title);
+  }
+
   async function handleGenerate(e?: React.FormEvent, forceAi = false) {
     e?.preventDefault();
     if (!songQuery.trim() || loading) return;
@@ -235,23 +270,15 @@ export default function Home() {
       }
 
       if (data.source === "preview" && typeof data.previewUrl === "string") {
-        setGenerateStage("Achei uma prévia de áudio! Transcrevendo a melodia...");
-        const { audioFileToMidi } = await import("@/lib/audio-to-midi");
-        const audioRes = await fetch(data.previewUrl);
-        if (!audioRes.ok) {
-          setError("Achei a música, mas não consegui baixar a prévia de áudio. Tente de novo.");
-          return;
-        }
-        const blob = await audioRes.blob();
+        setGenerateStage("Achei uma prévia de áudio! Extraindo a melodia...");
         const previewTineCount = data.tineCount ?? tineCount;
-        const midiBuffer = await audioFileToMidi(blob, previewTineCount);
-        const parsed = parseMidiToSong(midiBuffer, previewTineCount, data.title);
+        const parsed = await transcribePreview(data.previewUrl, data.title, previewTineCount);
+        if (!parsed) return;
         parsed.title = data.title;
         parsed.artist = data.artist ?? undefined;
         parsed.source = "preview";
         parsed.accuracy = "approximate";
-        parsed.aviso =
-          "Transcrito automaticamente de uma prévia de 30s (Basic Pitch) — pode não cobrir a música inteira, geralmente é o trecho mais reconhecível (refrão/gancho).";
+        parsed.aviso = `Prévia de 30s (limite da Apple) — geralmente cobre o trecho mais reconhecível. Pra música inteira, use "Importar áudio" com o arquivo completo. ${parsed.aviso ?? ""}`.trim();
         setSong(parsed);
         return;
       }
@@ -292,8 +319,32 @@ export default function Home() {
   async function handleAudioFile(file: File) {
     setImportingAudio(true);
     setAudioImportProgress(0);
+    setAudioImportStage(null);
     setError(null);
     try {
+      const service = await import("@/lib/melody-service");
+      if (service.melodyServiceConfigured()) {
+        try {
+          const parsed = await service.extractMelodyFromFile(
+            file,
+            file.name,
+            tineCount,
+            ({ stage, fraction }) => {
+              setAudioImportStage(stage);
+              setAudioImportProgress(fraction);
+            },
+          );
+          parsed.source = "midi";
+          setSong(parsed);
+          return;
+        } catch (err) {
+          if (err instanceof service.MelodyAudioError) throw err;
+          console.warn("Serviço de melodia indisponível, usando o navegador.", err);
+          setAudioImportStage("Transcrevendo no navegador");
+          setAudioImportProgress(0);
+        }
+      }
+
       const { audioFileToMidi } = await import("@/lib/audio-to-midi");
       const midiBuffer = await audioFileToMidi(file, tineCount, setAudioImportProgress);
       const parsed = parseMidiToSong(midiBuffer, tineCount, file.name);
@@ -307,20 +358,19 @@ export default function Home() {
       );
     } finally {
       setImportingAudio(false);
+      setAudioImportStage(null);
       if (audioInputRef.current) audioInputRef.current.value = "";
     }
   }
 
   return (
     <div className="flex min-h-screen flex-1 flex-col">
-      <main className="flex flex-1 flex-col items-center px-4 py-10">
-        <p className="mb-2 text-sm text-rose-400">✦ um pedacinho de calmaria</p>
-        <h1 className="font-serif text-4xl text-neutral-800">Kalimba Online</h1>
-        <p className="mt-1 text-sm italic text-neutral-500">
-          Pequenas notas, um carinho no dia.
-        </p>
+      <main className="flex flex-1 flex-col items-center px-4 py-12">
+        <p className="eyebrow mb-3">Um pedacinho de calmaria</p>
+        <h1 className="title-display text-center text-4xl sm:text-5xl md:text-6xl">Kalimba Online</h1>
+        <p className="tagline mt-2 text-base">Pequenas notas, um carinho no dia.</p>
 
-        <div className="mt-8 w-full max-w-xl">
+        <div className="mt-10 w-full max-w-xl">
           <Kalimba
             tineCount={tineCount}
             rootMidi={rootMidi}
@@ -330,8 +380,8 @@ export default function Home() {
             highlightSeq={highlightSeq}
             onPlayNote={handlePlayNote}
           />
-          <p className="mt-2 text-center text-xs text-neutral-400">
-            {tineCount} palhetas · Dó maior
+          <p className="mt-4 text-center text-xs uppercase tracking-[0.18em] text-amber-800/60">
+            {tineCount} palhetas · afinação Dó maior
           </p>
         </div>
 
@@ -521,10 +571,10 @@ export default function Home() {
             type="button"
             disabled={importingMidi}
             onClick={() => midiInputRef.current?.click()}
-            className="flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-1.5 text-sm text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-60"
+            className="flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-4 py-1.5 text-sm text-amber-800 shadow-sm hover:bg-amber-100/50 disabled:opacity-60"
           >
             {importingMidi && (
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
             )}
             {importingMidi ? "Importando..." : "Importar arquivo MIDI (.mid)"}
           </button>
@@ -547,19 +597,18 @@ export default function Home() {
             type="button"
             disabled={importingAudio}
             onClick={() => audioInputRef.current?.click()}
-            className="mt-2 flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-1.5 text-sm text-emerald-600 shadow-sm hover:bg-emerald-50 disabled:opacity-60"
+            className="mt-2 flex items-center gap-2 rounded-full border border-amber-900/20 bg-white/80 px-4 py-1.5 text-sm text-amber-800 shadow-sm hover:bg-amber-100/50 disabled:opacity-60"
           >
             {importingAudio && (
-              <span className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
             )}
             {importingAudio
-              ? `Transcrevendo... ${Math.round(audioImportProgress * 100)}%`
-              : "Importar áudio (experimental)"}
+              ? `${audioImportStage ?? "Transcrevendo"}... ${Math.round(audioImportProgress * 100)}%`
+              : "Importar áudio (música inteira)"}
           </button>
           <p className="max-w-md text-center text-[11px] text-neutral-400">
-            Tem uma gravação (voz ou instrumento solo)? A transcrição roda no seu navegador
-            (Basic Pitch) e tende a funcionar melhor com áudio limpo, sem banda inteira tocando
-            junto.
+            Envie o MP3 da música inteira: a voz é separada dos instrumentos automaticamente e a
+            melodia vira cifra. Pode levar de 1 a 3 minutos numa música completa.
           </p>
         </div>
 
@@ -608,10 +657,10 @@ export default function Home() {
         )}
       </main>
 
-      <section className="w-full bg-emerald-50/70 px-4 py-8">
+      <section className="mt-10 w-full border-t border-amber-900/10 bg-amber-100/40 px-4 py-10">
         <div className="mx-auto flex max-w-xl flex-col items-center">
-          <h2 className="mb-4 flex items-center gap-2 font-serif text-lg text-emerald-900">
-            ♪ Musiquinhas
+          <h2 className="title-display mb-5 flex items-center gap-2 text-2xl">
+            Musiquinhas prontas
           </h2>
           <div className="flex flex-wrap justify-center gap-3">
             {BUILTIN_SONGS.map((s) => (
@@ -628,18 +677,18 @@ export default function Home() {
       </section>
 
       {recordings.length > 0 && (
-        <section className="w-full bg-rose-50/70 px-4 py-8">
+        <section className="w-full border-t border-amber-900/10 bg-rose-100/30 px-4 py-10">
           <div className="mx-auto flex max-w-xl flex-col items-center">
-            <h2 className="mb-4 flex items-center gap-2 font-serif text-lg text-rose-900">
-              ♪ Minhas gravações
+            <h2 className="title-display mb-5 flex items-center gap-2 text-2xl">
+              Minhas gravações
             </h2>
             <div className="flex flex-wrap justify-center gap-3">
               {recordings.map((r) => (
                 <div
                   key={r.title}
-                  className="flex items-center gap-1 rounded-full border border-emerald-200 bg-white py-1 pl-4 pr-1 text-sm shadow-sm"
+                  className="flex items-center gap-1 rounded-full border border-amber-900/20 bg-white py-1 pl-4 pr-1 text-sm shadow-sm"
                 >
-                  <button onClick={() => pickBuiltin(r)} className="text-emerald-600 hover:underline">
+                  <button onClick={() => pickBuiltin(r)} className="text-amber-800 hover:underline">
                     ▶ {r.title}
                   </button>
                   <button

@@ -16,6 +16,8 @@ export type Arrangement = "alternating" | "ascending" | "descending";
 
 export interface Tine {
   position: number; // 1..N, esquerda -> direita
+  /** grau na escala a partir da tônica (0 = "1"/dó, 7 = "1" com ponto em cima, -1 = "7" com ponto embaixo) */
+  degree: number;
   midi: number;
   noteName: string; // ex: "C4"
   freq: number;
@@ -24,7 +26,21 @@ export interface Tine {
 }
 
 export const MAJOR_SCALE_STEPS = [0, 2, 4, 5, 7, 9, 11];
-const NOTE_NAMES_PT = ["DÓ", "RÉ", "MI", "FÁ", "SOL", "LÁ", "SI"];
+const CHROMATIC_PT = ["DÓ", "DÓ#", "RÉ", "RÉ#", "MI", "FÁ", "FÁ#", "SOL", "SOL#", "LÁ", "LÁ#", "SI"];
+const CHROMATIC_LETTER = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+/**
+ * Grau mais grave de cada modelo, seguindo as kalimbas mais vendidas em Dó:
+ * 8 palhetas = Dó4..Dó5, 17 palhetas = Dó4..Mi6, 21 palhetas = Fá3..Mi6
+ * (a de 21 tem 4 notas abaixo do Dó central: Fá3, Sol3, Lá3, Si3).
+ */
+export function lowestDegree(tineCount: TineCount): number {
+  return tineCount === 21 ? -4 : 0;
+}
+
+export function highestDegree(tineCount: TineCount): number {
+  return lowestDegree(tineCount) + tineCount - 1;
+}
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -33,18 +49,29 @@ function midiToFreq(midi: number): number {
 function midiToNoteName(midi: number): { label: string; octave: number } {
   const octave = Math.floor(midi / 12) - 1;
   const semitone = ((midi % 12) + 12) % 12;
-  const chromaticToScale: Record<number, number> = {
-    0: 0,
-    2: 1,
-    4: 2,
-    5: 3,
-    7: 4,
-    9: 5,
-    11: 6,
-  };
-  const degree = chromaticToScale[semitone];
-  const label = degree !== undefined ? NOTE_NAMES_PT[degree] : "?";
-  return { label, octave };
+  return { label: CHROMATIC_PT[semitone], octave };
+}
+
+/** Nome em letra, como vem gravado nas palhetas: "C4", "F#5"... */
+export function letterNameForMidi(midi: number): string {
+  const octave = Math.floor(midi / 12) - 1;
+  return `${CHROMATIC_LETTER[((midi % 12) + 12) % 12]}${octave}`;
+}
+
+/**
+ * Notação numérica (a "cifra" padrão de kalimba, gravada nas palhetas):
+ * 1..7 = dó..si; pontos em cima = oitavas acima, pontos embaixo = abaixo.
+ */
+export function numberedNotation(degree: number): { digit: number; octaveShift: number } {
+  return { digit: (((degree % 7) + 7) % 7) + 1, octaveShift: Math.floor(degree / 7) };
+}
+
+/** Versão em texto, pra copiar/colar: 1, 1°, 1°°, 5. (ponto embaixo). */
+export function numberedNotationText(degree: number): string {
+  const { digit, octaveShift } = numberedNotation(degree);
+  if (octaveShift > 0) return `${digit}${"°".repeat(octaveShift)}`;
+  if (octaveShift < 0) return `${digit}${".".repeat(-octaveShift)}`;
+  return String(digit);
 }
 
 function scaleDegreeToMidi(rootMidi: number, degreeIndex: number): number {
@@ -90,12 +117,15 @@ export function buildTines(tineCount: TineCount, rootMidi = 60): Tine[] {
   }
 
   const tinesByPhysical: Tine[] = new Array(tineCount);
+  const lowest = lowestDegree(tineCount);
   for (let meloIndex = 0; meloIndex < tineCount; meloIndex++) {
     const physicalIndex = physicalIndexByMelo[meloIndex];
-    const midi = scaleDegreeToMidi(rootMidi, meloIndex);
+    const degree = lowest + meloIndex;
+    const midi = scaleDegreeToMidi(rootMidi, degree);
     const { label, octave } = midiToNoteName(midi);
     tinesByPhysical[physicalIndex] = {
       position: physicalIndex + 1,
+      degree,
       midi,
       noteName: `${label}${octave}`,
       freq: midiToFreq(midi),
@@ -148,8 +178,9 @@ export function degreesToPositions(
   const sortedByPitch = [...buildTines(tineCount, rootMidi)].sort(
     (a, b) => a.midi - b.midi,
   );
+  const lowest = lowestDegree(tineCount);
   return degrees.map((d) => {
-    const clamped = Math.max(0, Math.min(sortedByPitch.length - 1, d));
+    const clamped = Math.max(0, Math.min(sortedByPitch.length - 1, d - lowest));
     return sortedByPitch[clamped].position;
   });
 }

@@ -4,13 +4,21 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   buildKeyMap,
   buildTines,
+  letterNameForMidi,
+  numberedNotationText,
   orderTinesForArrangement,
   type Arrangement,
   type TineCount,
 } from "@/lib/kalimba-theory";
 import { playKalimbaTone, unlockAudio } from "@/lib/audio";
+import { NumberedNote } from "./NumberedNote";
 
-export type LabelType = "number" | "letter";
+/**
+ * "numbered" = etiqueta padrão das kalimbas (1..7 com pontos de oitava, com a
+ * letra pequena em cima, como nos adesivos de fábrica); "letter" = C4, D4...;
+ * "solfege" = DÓ, RÉ, MI...
+ */
+export type LabelType = "numbered" | "letter" | "solfege";
 
 interface KalimbaProps {
   tineCount: TineCount;
@@ -23,26 +31,25 @@ interface KalimbaProps {
   onPlayNote?: (position: number) => void;
 }
 
-const STAR_SHAPE =
-  "M268 51 Q300 2 332 51 L397 154 Q406 169 425 173 L542 192 Q593 201 567 248 L495 352 Q485 367 488 387 L501 505 Q507 561 454 543 L319 493 Q300 486 281 493 L146 543 Q93 561 99 505 L112 387 Q115 367 105 352 L33 248 Q7 201 58 192 L175 173 Q194 169 203 154 Z";
+// Contorno do corpo: uma tábua de kalimba com ombros arredondados e base
+// curva — a silhueta clássica do instrumento de placa.
+const BODY_SHAPE =
+  "M118 22 H482 Q562 22 562 112 V356 Q562 442 476 442 H124 Q38 442 38 356 V112 Q38 22 118 22 Z";
 
-const CONFETTI = Array.from({ length: 108 }, (_, i) => ({
-  x: 55 + (i % 9) * 61 + Math.sin(i * 3) * 14,
-  y: 58 + Math.floor(i / 9) * 43 + Math.cos(i * 2) * 12,
-  size: i % 7 === 0 ? 11 : i % 3 === 0 ? 7 : 4,
-  rotation: (i * 37) % 90,
-  color: i % 5,
-}));
+// Linhas de veio "catedral" desenhadas à mão, correndo no sentido da tábua.
+const GRAIN_LINES = [
+  "M300 24 C286 150 314 300 300 440",
+  "M232 26 C214 160 246 300 236 438",
+  "M368 26 C386 160 354 300 364 438",
+  "M168 34 C156 170 180 300 172 432",
+  "M432 34 C444 170 420 300 428 432",
+  "M110 60 C104 180 120 300 114 410",
+  "M490 60 C496 180 480 300 486 410",
+];
 
-const SOLFEGE_TO_LETTER: Record<string, string> = {
-  DÓ: "C",
-  RÉ: "D",
-  MI: "E",
-  FÁ: "F",
-  SOL: "G",
-  LÁ: "A",
-  SI: "B",
-};
+function numberedText(degree: number): string {
+  return numberedNotationText(degree);
+}
 
 function splitNoteName(noteName: string): { solfege: string; octave: string } {
   const octave = noteName.match(/\d+$/)?.[0] ?? "";
@@ -54,7 +61,7 @@ export function Kalimba({
   tineCount,
   rootMidi = 60,
   arrangement = "alternating",
-  labelType = "number",
+  labelType = "numbered",
   activePosition,
   highlightSeq,
   onPlayNote,
@@ -68,11 +75,14 @@ export function Kalimba({
   const keyMap = useMemo(() => buildKeyMap(tineCount), [tineCount]);
   const maxDistance = Math.max(...tines.map((t) => t.distanceFromCenter), 1);
   const [hits, setHits] = useState<Record<number, number>>({});
+  // Conta cada pluck/destaque para reiniciar o anel de ressonância da boca.
+  const [ring, setRing] = useState(0);
   const [prevActivePosition, setPrevActivePosition] = useState(activePosition);
   const [prevHighlightSeq, setPrevHighlightSeq] = useState(highlightSeq);
 
   const bump = useCallback((position: number) => {
     setHits((h) => ({ ...h, [position]: (h[position] ?? 0) + 1 }));
+    setRing((r) => r + 1);
   }, []);
 
   // Marca a palheta destacada pela cifra como "tocada" ajustando o estado
@@ -85,6 +95,7 @@ export function Kalimba({
     setPrevHighlightSeq(highlightSeq);
     if (activePosition != null) {
       setHits((h) => ({ ...h, [activePosition]: (h[activePosition] ?? 0) + 1 }));
+      setRing((r) => r + 1);
     }
   }
 
@@ -114,58 +125,75 @@ export function Kalimba({
   }, [keyMap, triggerPosition]);
 
   return (
-    <div className="kalimba-star relative mx-auto w-full" aria-label="Kalimba em formato de estrela">
-      <svg className="star-body" viewBox="0 0 600 580" aria-hidden="true">
+    <div className="kalimba kalimba-stage relative mx-auto w-full" aria-label="Kalimba de madeira">
+      <svg className="kalimba-body" viewBox="0 0 600 462" aria-hidden="true">
         <defs>
           <clipPath id={`${id}-clip`}>
-            <path d={STAR_SHAPE} />
+            <path d={BODY_SHAPE} />
           </clipPath>
-          <linearGradient id={`${id}-glass`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" className="glass-light" />
-            <stop offset="0.45" className="glass-clear" />
-            <stop offset="0.75" className="glass-light" />
-            <stop offset="1" className="glass-clear" />
+          <linearGradient id={`${id}-wood`} x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" className="wood-light" />
+            <stop offset="0.5" className="wood-mid" />
+            <stop offset="1" className="wood-dark" />
           </linearGradient>
-          <linearGradient id={`${id}-edge`} x1="0" y1="0" x2="1" y2="0.6">
-            <stop offset="0" className="glass-rim-shadow" />
-            <stop offset="0.24" className="glass-rim-light" />
-            <stop offset="0.5" className="glass-rim-shadow" />
-            <stop offset="0.74" className="glass-rim-light" />
-            <stop offset="1" className="glass-rim-shadow" />
-          </linearGradient>
+          <radialGradient id={`${id}-hole`} cx="0.5" cy="0.44" r="0.6">
+            <stop offset="0" className="soundhole-fill" />
+            <stop offset="0.78" className="soundhole-fill" />
+            <stop offset="1" className="soundhole-edge" />
+          </radialGradient>
+          {/* Veio fino procedural: turbulência tingida de marrom, em multiply. */}
+          <filter id={`${id}-grain`} x="0" y="0" width="100%" height="100%">
+            <feTurbulence
+              type="turbulence"
+              baseFrequency="0.012 0.14"
+              numOctaves="2"
+              seed="11"
+              result="n"
+            />
+            <feColorMatrix
+              in="n"
+              type="matrix"
+              values="0 0 0 0 0.29 0 0 0 0 0.16 0 0 0 0 0.08 0 0 0 0.55 0"
+            />
+          </filter>
         </defs>
 
-        <path
-          className="star-outline"
-          d={STAR_SHAPE}
-          fill={`url(#${id}-glass)`}
-          stroke={`url(#${id}-edge)`}
-        />
+        {/* corpo de madeira */}
+        <path className="body-fill" d={BODY_SHAPE} fill={`url(#${id}-wood)`} />
 
         <g clipPath={`url(#${id}-clip)`}>
-          {CONFETTI.map((star, i) => (
+          {/* veio catedral desenhado */}
+          {GRAIN_LINES.map((d, i) => (
             <path
               key={i}
-              className={`glass-confetti confetti-${star.color}`}
-              d="M0 -1 L0.29 -0.31 L0.95 -0.31 L0.47 0.15 L0.59 0.81 L0 0.46 L-0.59 0.81 L-0.47 0.15 L-0.95 -0.31 L-0.29 -0.31 Z"
-              transform={`translate(${star.x} ${star.y}) rotate(${star.rotation}) scale(${star.size})`}
+              className="body-grain-line"
+              d={d}
+              strokeWidth={i % 2 === 0 ? 3 : 1.6}
             />
           ))}
-          <path className="glass-reflection" d="M230 70 L70 480 L115 530 L318 42 Z" />
+          {/* textura fina de veio */}
+          <rect className="body-grain" x="0" y="0" width="600" height="462" filter={`url(#${id}-grain)`} />
+          {/* boca de ressonância escavada, logo abaixo das palhetas */}
+          <circle cx="300" cy="372" r="52" fill={`url(#${id}-hole)`} />
+          <circle className="soundhole-ring" cx="300" cy="372" r="52" />
+          <circle
+            key={ring}
+            className={`soundhole-glow ${ring ? "is-ringing" : ""}`}
+            cx="300"
+            cy="372"
+            r="52"
+          />
         </g>
 
+        {/* chanfro interno (madeira roteada) */}
         <path
-          className="star-inner-rim"
-          d={STAR_SHAPE}
-          transform="translate(300 290) scale(0.968) translate(-300 -290)"
-        />
-        <path
-          className="star-glint"
-          d="M283 48 Q297 30 311 48 M46 216 Q31 225 48 252 M114 479 L111 511 Q111 531 132 527"
+          className="body-chamfer"
+          d={BODY_SHAPE}
+          transform="translate(300 231) scale(0.955) translate(-300 -231)"
         />
       </svg>
 
-      <div className="star-tines">
+      <div className="tine-area">
         <div className="tine-row">
           {orderedTines.map((tine) => {
             const heightPct = 100 - (tine.distanceFromCenter / maxDistance) * 58;
@@ -191,20 +219,29 @@ export function Kalimba({
                   key={nonce}
                   className={`tine-face absolute inset-0 ${nonce ? "tine-hit" : ""} ${isActive ? "tine-active" : ""}`}
                 />
-                <span className="tine-key pointer-events-none absolute inset-x-0 top-[26%] text-center font-semibold">
-                  {labelType === "number"
-                    ? tine.position
-                    : `${SOLFEGE_TO_LETTER[solfege] ?? solfege}${octave}`}
+                <span className="tine-key pointer-events-none absolute inset-x-0 top-[22%] text-center font-semibold">
+                  {labelType === "numbered" ? letterNameForMidi(tine.midi) : numberedText(tine.degree)}
                 </span>
                 <span className="tine-note pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
-                  <span>{solfege}</span>
-                  <span>{octave}</span>
+                  {labelType === "numbered" ? (
+                    <NumberedNote degree={tine.degree} className="tine-numbered" />
+                  ) : labelType === "letter" ? (
+                    <span className="tine-letter">{letterNameForMidi(tine.midi)}</span>
+                  ) : (
+                    <>
+                      <span>{solfege}</span>
+                      <span>{octave}</span>
+                    </>
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
-        <div aria-hidden className="kalimba-bridge" />
+        <div aria-hidden className="kalimba-bridge">
+          <span className="bridge-screw left" />
+          <span className="bridge-screw right" />
+        </div>
       </div>
     </div>
   );

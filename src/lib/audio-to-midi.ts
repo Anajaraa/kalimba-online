@@ -5,15 +5,13 @@
 // MIDI -> cifra de kalimba (detecção de tom, voz principal, encaixe na
 // escala) não muda nada.
 
-import { Midi } from "@tonejs/midi";
 import {
   BasicPitch,
   addPitchBendsToNoteEvents,
   noteFramesToTime,
   outputToNotesPoly,
-  type NoteEventTime,
 } from "@spotify/basic-pitch";
-import { parseMidiToSong } from "./midi-import";
+import { fitToTineRange, notesToMidiBuffer } from "./melody-notes";
 import type { TineCount } from "./kalimba-theory";
 
 type NoteEvent = ReturnType<typeof outputToNotesPoly>[number];
@@ -71,49 +69,6 @@ function trackMelodyLine(notes: NoteEvent[], contours: number[][]): NoteEvent[] 
   });
 
   return aligned.length > 0 ? aligned : notes;
-}
-
-function notesToMidiBuffer(notes: NoteEventTime[]): ArrayBuffer {
-  const midi = new Midi();
-  const track = midi.addTrack();
-  for (const note of notes) {
-    track.addNote({
-      midi: note.pitchMidi,
-      time: note.startTimeSeconds,
-      duration: note.durationSeconds,
-      velocity: Math.max(0.05, Math.min(1, note.amplitude)),
-    });
-  }
-  const bytes = midi.toArray();
-  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-}
-
-/**
- * Rede de segurança: mesmo depois de isolar a linha melódica, o resultado
- * pode ainda abranger mais oitavas do que a kalimba escolhida alcança (ex:
- * melodia que sobe de registro no refrão). Afunila progressivamente em torno
- * da mediana, testando cada tentativa com o próprio parseMidiToSong (a
- * autoridade real sobre o que cabe, já que ele detecta tom/transposição) em
- * vez de reimplementar essa conta de forma aproximada.
- */
-function fitToTineRange(notes: NoteEventTime[], tineCount: TineCount): NoteEventTime[] {
-  if (notes.length === 0) return notes;
-  const sortedPitches = [...notes].map((n) => n.pitchMidi).sort((a, b) => a - b);
-  const median = sortedPitches[Math.floor(sortedPitches.length / 2)];
-
-  let best = notes;
-  for (let radius = 20; radius >= 6; radius -= 2) {
-    const candidate = notes.filter((n) => Math.abs(n.pitchMidi - median) <= radius);
-    if (candidate.length === 0) continue;
-    best = candidate;
-    try {
-      parseMidiToSong(notesToMidiBuffer(candidate), tineCount, "fit-check");
-      break;
-    } catch {
-      continue;
-    }
-  }
-  return best;
 }
 
 const MODEL_URL = "/basic-pitch-model/model.json";

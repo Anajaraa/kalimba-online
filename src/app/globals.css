@@ -1,37 +1,71 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fdeef0;
-  --foreground: #3f2f30;
+  /* Chão: uma mesa de madeira clara, luz morna vinda de cima. */
+  --background: #efe2d1;
+  --foreground: #3b2a21;
 
-  --glass-light: oklch(0.995 0.004 190 / 0.84);
-  --glass-clear: oklch(0.96 0.013 195 / 0.40);
-  --glass-rim-light: oklch(0.99 0.005 80);
-  --glass-rim-shadow: oklch(0.73 0.024 68);
-  --glass-rim-inner: oklch(0.82 0.017 310 / 0.65);
-  --confetti-aqua: oklch(0.73 0.10 191);
-  --confetti-pink: oklch(0.78 0.09 350);
-  --confetti-lilac: oklch(0.75 0.07 300);
-  --confetti-gold: oklch(0.83 0.09 85);
-  --confetti-blue: oklch(0.75 0.07 235);
-  --note-ink: oklch(0.30 0.025 260);
-  --bridge-support: oklch(0.52 0.055 65);
-  --star-ink: oklch(0.40 0.045 38);
-  --star-shadow: oklch(0.62 0.07 25 / 0.18);
-  --bridge: oklch(0.80 0.013 85);
-  --tine: oklch(0.82 0.022 75);
-  --tine-shine: oklch(0.90 0.016 80);
-  --tine-shade: oklch(0.60 0.035 62);
-  --tine-outline: oklch(0.52 0.04 60 / 0.55);
+  /* Acento: uma rosa-barro quente — herda a alma rosada do projeto, mas
+     assentada no mundo da madeira em vez do pastel original. */
+  --accent: #d2766e;
+  --accent-strong: #c05a52;
+  --accent-ink: #7c3a35;
+  --accent-soft: #f4ddd6;
+
+  /* Madeira do corpo (nogueira): alburno claro -> cerne escuro. */
+  --wood-light: #c0895a;
+  --wood: #9a6338;
+  --wood-dark: #5f3a21;
+  --wood-edge: #3f2514;
+  --wood-rim-light: #e0b483;
+  --wood-grain: #4a2a16;
+
+  /* Boca de ressonância escavada. */
+  --soundhole: #241306;
+  --soundhole-rim: #7a4a28;
+
+  /* Palhetas de metal (latão morno/aço dourado). */
+  --tine-shine: #f3e7c3;
+  --tine: #cdab6b;
+  --tine-mid: #b89355;
+  --tine-shade: #7f5d31;
+  --tine-tip: #6a4a26;
+  --tine-outline: oklch(0.42 0.04 60 / 0.55);
+
+  /* Barra-ponte (clampe) + parafusos. */
+  --bridge: #6b4226;
+  --bridge-light: #9a6e46;
+  --bridge-dark: #3e2413;
+  --screw: #d9c290;
+  --screw-shade: #8a6a3a;
+
+  /* Etiquetas de nota — adesivos coloridos suaves, como em kalimbas reais. */
+  --note-ink: #40291c;
+  --chip-clay: oklch(0.82 0.07 45);
+  --chip-sage: oklch(0.83 0.05 140);
+  --chip-honey: oklch(0.87 0.08 85);
+  --chip-sky: oklch(0.82 0.05 230);
+  --chip-rose: oklch(0.84 0.06 10);
+
+  --wood-shadow: rgba(60, 32, 18, 0.34);
 }
 
+/* Tema escuro permanece definido mas dormente (não há toggle no app):
+   mantém os tokens coerentes caso seja ativado no futuro. */
 .dark {
-  --glass-light: oklch(0.80 0.013 190 / 0.45);
-  --glass-clear: oklch(0.70 0.013 195 / 0.20);
-  --tine: oklch(0.74 0.02 75);
-  --tine-shine: oklch(0.84 0.015 80);
-  --tine-shade: oklch(0.52 0.03 62);
-  --tine-outline: oklch(0.30 0.03 60 / 0.6);
+  --background: #241a13;
+  --foreground: #efe0cf;
+  --accent-soft: #3a211c;
+  --wood-light: #8a5c37;
+  --wood: #6b4326;
+  --wood-dark: #3c2413;
+  --wood-rim-light: #a9794a;
+  --tine-shine: #e6d6ac;
+  --tine: #b9975c;
+  --tine-mid: #a37f45;
+  --tine-shade: #5e4426;
+  --tine-outline: oklch(0.3 0.03 60 / 0.6);
+  --wood-shadow: rgba(0, 0, 0, 0.5);
 }
 
 @theme inline {
@@ -39,125 +73,190 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-playfair);
+  --font-serif: var(--font-display);
 }
 
 body {
-  background: var(--background);
+  min-height: 100vh;
+  background:
+    radial-gradient(135% 95% at 50% -12%, #f7efe2 0%, #efe2d1 44%, #e4d2bb 100%);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
 
-.kalimba-star {
-  aspect-ratio: 600 / 580;
+/* ------------------------------------------------------------------ */
+/* Instrumento: corpo de madeira com boca de ressonância + palhetas.   */
+/* ------------------------------------------------------------------ */
+
+.kalimba {
+  aspect-ratio: 600 / 462;
   container-type: inline-size;
 }
-.star-body {
+
+/* "Palco": a kalimba repousa sobre a mesa, com sombra de contato real. */
+.kalimba-stage {
+  position: relative;
+}
+.kalimba-stage::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 2%;
+  height: 7%;
+  background: radial-gradient(60% 100% at 50% 50%, var(--wood-shadow), transparent 72%);
+  filter: blur(3px);
+  z-index: -1;
+}
+
+.kalimba-body {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
-  filter: drop-shadow(0 12px 10px var(--star-shadow));
+  filter: drop-shadow(0 20px 22px var(--wood-shadow));
 }
-.star-outline {
-  stroke-width: 11;
-  stroke-linejoin: round;
+
+.wood-light {
+  stop-color: var(--wood-light);
 }
-.glass-light {
-  stop-color: var(--glass-light);
+.wood-mid {
+  stop-color: var(--wood);
 }
-.glass-clear {
-  stop-color: var(--glass-clear);
+.wood-dark {
+  stop-color: var(--wood-dark);
 }
-.glass-rim-light {
-  stop-color: var(--glass-rim-light);
+.wood-rim-light {
+  stop-color: var(--wood-rim-light);
 }
-.glass-rim-shadow {
-  stop-color: var(--glass-rim-shadow);
+
+.body-fill {
+  stroke: var(--wood-edge);
+  stroke-width: 3;
 }
-.star-inner-rim {
+.body-chamfer {
   fill: none;
-  stroke: var(--glass-rim-inner);
-  stroke-width: 1.5;
+  stroke: var(--wood-rim-light);
+  stroke-width: 2.5;
+  opacity: 0.5;
 }
-.glass-reflection {
-  fill: var(--glass-rim-light);
-  opacity: 0.22;
+.body-grain {
+  mix-blend-mode: multiply;
+  opacity: 0.4;
 }
-.glass-confetti {
-  opacity: 0.53;
-}
-.confetti-0 {
-  fill: var(--confetti-aqua);
-}
-.confetti-1 {
-  fill: var(--confetti-pink);
-}
-.confetti-2 {
-  fill: var(--confetti-lilac);
-}
-.confetti-3 {
-  fill: var(--confetti-gold);
-}
-.confetti-4 {
-  fill: var(--confetti-blue);
-}
-.star-glint {
+.body-grain-line {
   fill: none;
-  stroke: var(--glass-rim-light);
-  stroke-width: 4;
+  stroke: var(--wood-grain);
+  opacity: 0.16;
   stroke-linecap: round;
 }
-.star-tines {
+
+.soundhole-fill {
+  stop-color: var(--soundhole);
+}
+.soundhole-edge {
+  stop-color: var(--soundhole-rim);
+}
+.soundhole-ring {
+  fill: none;
+  stroke: var(--soundhole-rim);
+  stroke-width: 2.5;
+  opacity: 0.6;
+}
+/* Anel de ressonância — pulsa de leve quando uma nota soa. */
+.soundhole-glow {
+  fill: var(--accent);
+  opacity: 0;
+  transform-origin: center;
+}
+.soundhole-glow.is-ringing {
+  animation: resonate 0.75s ease-out;
+}
+
+/* ------------------------------- palhetas ------------------------------- */
+
+.tine-area {
   position: absolute;
-  top: 42%;
-  left: 18%;
-  width: 64%;
-  height: 31%;
+  top: 19%;
+  left: 15%;
+  width: 70%;
+  height: 51%;
 }
 .tine-row {
   display: flex;
   align-items: start;
-  gap: 3px;
+  gap: 4px;
   height: 100%;
 }
 .tine {
-  border-radius: 0 0 8px 8px;
+  position: relative;
+  border-radius: 0 0 999px 999px;
   background: transparent;
 }
 .tine:hover {
   background: transparent;
 }
-.tine-face {
-  border-radius: 4px 4px 8px 8px;
-  background: linear-gradient(90deg, var(--tine-shade), var(--tine-shine) 35%, var(--tine) 75%, var(--tine-shade));
-  box-shadow:
-    0 0 0 1px var(--tine-outline),
-    1px 4px 3px var(--star-shadow),
-    inset 0 -2px 2px var(--tine-shade);
-  transform-origin: 50% 0;
-}
+
+/* Trecho curto de metal que sobe por cima da barra-ponte (realista:
+   a palheta continua um pouco acima do clampe). */
 .tine::before {
   content: "";
   position: absolute;
   bottom: 100%;
-  height: 3.3rem;
-  max-height: 5.8cqw;
-  width: 100%;
-  border-radius: 5px 5px 0 0;
-  background: linear-gradient(90deg, var(--tine-shade), var(--tine-shine) 40%, var(--tine-shade));
+  height: 3rem;
+  max-height: 7cqw;
+  left: 8%;
+  right: 8%;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(
+    90deg,
+    var(--tine-shade),
+    var(--tine-shine) 42%,
+    var(--tine-mid) 70%,
+    var(--tine-shade)
+  );
+  box-shadow: 0 0 0 1px var(--tine-outline);
+}
+
+.tine-face {
+  border-radius: 2px 2px 999px 999px;
+  background: linear-gradient(
+    90deg,
+    var(--tine-shade) 0%,
+    var(--tine-shine) 30%,
+    var(--tine) 58%,
+    var(--tine-mid) 80%,
+    var(--tine-shade) 100%
+  );
   box-shadow:
     0 0 0 1px var(--tine-outline),
-    1px 0 2px var(--star-shadow);
+    1px 5px 5px var(--wood-shadow),
+    inset 0 2px 2px var(--tine-shine),
+    inset 0 -6px 7px var(--tine-shade);
+  transform-origin: 50% 0;
+}
+/* Brilho especular vertical correndo pelo metal. */
+.tine-face::after {
+  content: "";
+  position: absolute;
+  top: 6%;
+  bottom: 14%;
+  left: 34%;
+  width: 11%;
+  border-radius: 999px;
+  background: linear-gradient(var(--tine-shine), transparent);
+  opacity: 0.75;
 }
 .tine:hover .tine-face {
-  filter: brightness(1.08);
+  filter: brightness(1.07);
 }
+
 .tine-key {
-  font-size: 8px;
-  color: var(--star-ink);
-  opacity: 0.65;
+  font-size: 9px;
+  color: var(--wood-dark);
+  opacity: 0.55;
 }
 .tine-note {
   display: flex;
@@ -165,112 +264,224 @@ body {
   align-items: center;
   justify-content: center;
   gap: 1px;
-  bottom: 9%;
-  left: 10%;
-  right: 10%;
-  min-height: 36px;
-  border-radius: 2px;
+  bottom: 7%;
+  left: 12%;
+  right: 12%;
+  min-height: 34px;
+  border-radius: 999px 999px 6px 6px;
   font-size: 8px;
   line-height: 1.15;
   color: var(--note-ink);
   background: var(--note-color);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--glass-rim-light) 45%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 1px 1px var(--wood-shadow);
 }
 .tine:nth-child(5n + 1) {
-  --note-color: var(--confetti-aqua);
+  --note-color: var(--chip-clay);
 }
 .tine:nth-child(5n + 2) {
-  --note-color: var(--confetti-blue);
+  --note-color: var(--chip-sky);
 }
 .tine:nth-child(5n + 3) {
-  --note-color: var(--confetti-lilac);
+  --note-color: var(--chip-sage);
 }
 .tine:nth-child(5n + 4) {
-  --note-color: var(--confetti-pink);
+  --note-color: var(--chip-rose);
 }
 .tine:nth-child(5n + 5) {
-  --note-color: var(--confetti-gold);
+  --note-color: var(--chip-honey);
 }
+
+/* Notação numérica padrão de kalimba: 1..7 com pontos de oitava */
+.numbered-note {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.numbered-dots {
+  height: 0.55em;
+  font-size: 0.55em;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.numbered-digit {
+  font-weight: 700;
+}
+.tine-numbered {
+  font-size: 13px;
+}
+.tine-letter {
+  font-size: 9px;
+  font-weight: 600;
+}
+
+/* Barra-ponte: clampe de madeira escura que prende as palhetas, com dois
+   parafusos de latão nas pontas e uma face metálica de pressão. */
 .kalimba-bridge {
   position: absolute;
-  top: -3%;
-  left: -3%;
-  width: 106%;
-  height: 7%;
-  border-radius: 3px;
-  background: linear-gradient(var(--tine-shine), var(--bridge) 45%, var(--tine-shade) 60%, var(--tine-shine));
-  border: 1px solid var(--tine-shade);
-  box-shadow: 0 5px 0 var(--bridge-support), 0 -9px 0 var(--bridge-support), 0 7px 6px var(--star-shadow);
+  top: -5%;
+  left: -6%;
+  width: 112%;
+  height: 11%;
+  border-radius: 5px;
+  background: linear-gradient(
+    var(--bridge-light),
+    var(--bridge) 40%,
+    var(--bridge-dark) 100%
+  );
+  box-shadow:
+    0 2px 0 var(--bridge-dark),
+    0 7px 9px var(--wood-shadow),
+    inset 0 1px 1px rgba(255, 255, 255, 0.25);
   pointer-events: none;
 }
-.kalimba-bridge::before,
-.kalimba-bridge::after {
+/* Fita de pressão metálica ao longo da ponte. */
+.kalimba-bridge::before {
   content: "";
   position: absolute;
-  top: 25%;
-  width: 6px;
-  height: 6px;
-  background: var(--tine-shine);
-  border: 1px solid var(--tine-shade);
+  top: 34%;
+  left: 7%;
+  right: 7%;
+  height: 26%;
+  border-radius: 999px;
+  background: linear-gradient(var(--tine-shine), var(--tine-mid) 60%, var(--tine-shade));
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
+/* Parafusos de latão (um em cada ponta). */
+.bridge-screw {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  transform: translateY(-50%);
   border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, var(--screw), var(--screw-shade));
+  box-shadow: 0 1px 1px var(--bridge-dark), inset 0 0 0 1px var(--bridge-dark);
 }
-.kalimba-bridge::before {
-  left: 2%;
+.bridge-screw.left {
+  left: 2.5%;
 }
-.kalimba-bridge::after {
-  right: 2%;
+.bridge-screw.right {
+  right: 2.5%;
 }
+.bridge-screw::after {
+  content: "";
+  position: absolute;
+  inset: 32% 18%;
+  border-top: 1.5px solid var(--bridge-dark);
+  opacity: 0.8;
+}
+
+/* ------------------------------ interação ------------------------------ */
+
+/* Pluck físico: a palheta verga a partir do clampe (topo) e vibra até
+   assentar, como uma lâmina de metal real sendo beliscada. */
 .tine-hit {
-  animation: tine-wobble 0.5s ease both;
+  animation: tine-pluck 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .tine-active {
-  filter: brightness(1.15);
-  transform: translateY(-4px) scale(1.04);
+  filter: brightness(1.12);
   box-shadow:
     0 0 0 1px var(--tine-outline),
-    0 0 14px 3px rgba(251, 113, 133, 0.85),
-    1px 4px 3px var(--star-shadow),
-    inset 0 -2px 2px var(--tine-shade);
+    0 0 16px 3px color-mix(in oklab, var(--accent) 80%, transparent),
+    1px 5px 5px var(--wood-shadow),
+    inset 0 2px 2px var(--tine-shine),
+    inset 0 -6px 7px var(--tine-shade);
 }
-@keyframes tine-wobble {
-  0%,
+
+@keyframes tine-pluck {
+  0% {
+    transform: perspective(380px) rotateX(0deg) translateY(0);
+  }
+  18% {
+    transform: perspective(380px) rotateX(11deg) translateY(4px);
+    filter: brightness(1.18);
+  }
+  44% {
+    transform: perspective(380px) rotateX(-6deg) translateY(-2px);
+  }
+  68% {
+    transform: perspective(380px) rotateX(3deg) translateY(1px);
+  }
   100% {
-    transform: translateY(0);
+    transform: perspective(380px) rotateX(0deg) translateY(0);
   }
-  15% {
-    transform: translateY(5px);
-    filter: brightness(1.2);
+}
+
+@keyframes resonate {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.85);
   }
-  40% {
-    transform: translateY(-3px);
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
   }
-  65% {
-    transform: translateY(2px);
+}
+
+/* ------------------------------ página --------------------------------- */
+
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+.title-display {
+  font-family: var(--font-serif), Georgia, serif;
+  letter-spacing: -0.01em;
+  color: var(--wood-dark);
+}
+.tagline {
+  font-family: var(--font-serif), Georgia, serif;
+  font-style: italic;
+  color: color-mix(in oklab, var(--wood-dark) 72%, transparent);
+}
+
+/* Painel "de madeira" translúcido para blocos de conteúdo. */
+.wood-panel {
+  background: color-mix(in oklab, #fff 62%, var(--accent-soft));
+  border: 1px solid color-mix(in oklab, var(--wood) 22%, transparent);
+  box-shadow: 0 6px 18px color-mix(in oklab, var(--wood-shadow) 60%, transparent);
+}
+
+@container (max-width: 420px) {
+  .tine-key {
+    display: none;
   }
 }
 @media (max-width: 639px) {
   .tine-row {
     gap: 2px;
   }
-  .tine-key {
-    display: none;
-  }
   .tine-note {
     font-size: 6px;
-    min-height: 26px;
-    left: 4%;
-    right: 4%;
+    min-height: 24px;
+    left: 5%;
+    right: 5%;
   }
   .tine::before {
-    height: 8cqw;
-    max-height: 36px;
+    height: 9cqw;
+    max-height: 34px;
   }
-  .kalimba-bridge {
-    box-shadow: 0 3px 0 var(--bridge-support), 0 -5px 0 var(--bridge-support), 0 4px 4px var(--star-shadow);
+  .tine-numbered {
+    font-size: 9px;
+  }
+  .tine-letter {
+    font-size: 6px;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .tine-hit {
+    animation: none;
+  }
+  .soundhole-glow.is-ringing {
     animation: none;
   }
 }
